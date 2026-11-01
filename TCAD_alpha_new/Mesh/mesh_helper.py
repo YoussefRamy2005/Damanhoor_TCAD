@@ -1,0 +1,124 @@
+import numpy as np
+import math
+
+def get_doping_at(x, y, doping_regions):
+    """
+    Calculate the accumulated donor (N_D) and acceptor (N_A)
+    concentrations at a given (x, y) point.
+    """
+    total_ND = 0.0
+    total_NA = 0.0
+
+    for dop in doping_regions:
+        peak_conc = dop['peak_conc']
+        profile_type = dop['profile_type']
+        y_char = dop['y_char']
+        x_char = dop['x_char']
+
+        # 1. calculate the vertical distance from the plateau region
+        if dop['y_min'] <= y <= dop['y_max']:
+            dy = 0.0
+        elif y < dop['y_min']:
+            dy = dop['y_min'] - y
+        else:
+            dy = y - dop['y_max']
+
+        # 2. calculate the horizontal distance from the plateau region
+        if dop['x_min'] <= x <= dop['x_max']:
+            dx = 0.0
+        elif x < dop['x_min']:
+            dx = dop['x_min'] - x
+        else:
+            dx = x - dop['x_max']
+
+        # 3. apply the physical Profile 
+        if profile_type == 'UNIFORM':
+            # Abrupt Profile: 100% inside the box, and 0% outside
+            if dx == 0.0 and dy == 0.0:
+                point_conc = peak_conc
+            else:
+                point_conc = 0.0
+
+        elif profile_type == 'GAUSSIAN':
+            # (Vertical Decay)
+            if dy > 0:
+                falloff_y = math.exp(-((dy / y_char) ** 2)) if y_char > 0 else 0.0
+            else:
+                falloff_y = 1.0
+
+            # (Lateral Decay)
+            if dx > 0:
+                falloff_x = math.exp(-((dx / x_char) ** 2)) if x_char > 0 else 0.0
+            else:
+                falloff_x = 1.0
+
+            point_conc = peak_conc * falloff_y * falloff_x
+
+        else:
+            raise NotImplementedError(f"Profile type '{profile_type}' is not supported yet.")
+
+        # 4.(Additive Doping)
+        if dop['type'] == 'N':
+            total_ND += point_conc
+        elif dop['type'] == 'P':
+            total_NA += point_conc
+
+    return total_ND, total_NA
+
+def get_contact_at(x, y, contacts):
+    """Helper function to determine whether a point belongs to a contact anywhere in the mesh."""
+    for c in contacts:
+        if (c['x_min'] <= x <= c['x_max']) and (c['y_min'] <= y <= c['y_max']):
+            return c['name'], c['voltage'], c['type']
+            
+    return None, None, None
+
+def check_metal_contact(n_a, n_b, current_mat, nodes, MaterialDB):
+    """Helper function to check if an edge is a metal contact interface."""
+    c_a = nodes[n_a].contact
+    c_b = nodes[n_b].contact
+    if c_a is not None and c_a == c_b:
+        cat1 = MaterialDB.PROPS.get(current_mat, {'category': 'UNKNOWN'})['category']      
+        cat2 = 'METAL'
+        return MaterialDB.BOUNDARY_CODES.get(tuple(sorted([cat1, cat2])), 0)
+    return 0
+
+def get_material_at(x, y, regions, MaterialDB):
+    """Helper function to get the material at a given point."""
+    material_name = 'VACUUM'  # Default material
+    for reg in regions:
+        if (reg['x_min'] <= x <= reg['x_max']) and (reg['y_min'] <= y <= reg['y_max']):
+            material_name = reg['name'].upper()  # Return the material name in uppercase for consistency
+    return material_name  # Default material if no region matches
+
+def calculate_gaussian_params(peak_conc, bulk_conc, char, junc, ratio_lat, direction):
+        """
+        Helper function to calculate characteristic lengths (x_char, y_char) 
+        for Gaussian profiles based on Silvaco equations.
+        """
+        import math
+
+        char_length = 0.0
+
+        if char is not None:
+            char_length = char
+        elif junc is not None and bulk_conc is not None:
+            if peak_conc > bulk_conc:
+                # equation derived from Silvaco's Gaussian profile definition
+                char_length = junc / math.sqrt(math.log(peak_conc / bulk_conc))
+            else:
+                char_length = junc
+        else:
+            char_length = 0.05  # Default safe value
+
+        # determine x_char and y_char based on the specified direction and lateral ratio
+        if direction.upper() == 'Y':
+            y_char = char_length
+            x_char = char_length * ratio_lat
+        elif direction.upper() == 'X':
+            x_char = char_length
+            y_char = char_length * ratio_lat
+        else:
+            raise ValueError("Direction must be 'X' or 'Y'")
+
+        return x_char, y_char

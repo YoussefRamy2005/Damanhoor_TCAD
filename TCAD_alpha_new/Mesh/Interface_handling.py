@@ -1,0 +1,156 @@
+from Mesh.mesh_gen import MaterialDB
+
+class InterfaceHandler:
+    def __init__(self, mesh):
+        self.mesh = mesh
+
+    def process_interfaces(self):
+        self._compute_effective_nodes()
+        self._compute_effective_edges()
+
+    def _compute_effective_nodes(self):
+        for node in self.mesh.nodes:
+            total_cv_area = sum(node.sub_cv.values())
+
+            # 1. Effective Permittivity
+            if isinstance(node.epsilon, dict):
+                if total_cv_area > 0.0:
+                    node.eff_epsilon = sum(node.epsilon[pos] * node.sub_cv[pos] for pos in node.epsilon) / total_cv_area
+                else:
+                    node.eff_epsilon = sum(node.epsilon.values()) / len(node.epsilon)
+            else:
+                node.eff_epsilon = node.epsilon
+
+            # 2. Control Volume Averaging of Pre-calculated Element Properties
+            if isinstance(node.region_name, dict):
+                semi_keys = [
+                    pos for pos, reg in node.region_name.items()
+                    if MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] == 'SEMICONDUCTOR'
+                ]
+                
+                if semi_keys and total_cv_area > 0.0:
+                    semi_cv_area = sum(node.sub_cv[k] for k in semi_keys)
+                    
+                    # Doping is ALWAYS divided by TOTAL Area for proper Poisson charge conservation
+                    node.eff_N_D = sum(node.N_D[k] * node.sub_cv[k] for k in semi_keys) / total_cv_area
+                    node.eff_N_A = sum(node.N_A[k] * node.sub_cv[k] for k in semi_keys) / total_cv_area
+                    node.eff_doping = node.eff_N_D - node.eff_N_A
+                    
+                    # Determine divisor for Physics (Degrade mobility if OXIDE is present)
+                    categories = {MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] for reg in node.region_name.values()}
+                    if 'OXIDE' in categories:
+                        phys_divisor = semi_cv_area
+                    else:
+                        phys_divisor = semi_cv_area
+                        
+                    node.eff_nie = sum(node.nie[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
+                    node.eff_tau_n = sum(node.tau_n[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
+                    node.eff_tau_p = sum(node.tau_p[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
+                    node.eff_mobility_n = sum(node.mobility_n[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
+                    node.eff_mobility_p = sum(node.mobility_p[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
+                    node.eff_Dn = sum(node.Dn[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
+                    node.eff_Dp = sum(node.Dp[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
+                    
+                else:
+                    node.eff_N_D = 0.0
+                    node.eff_N_A = 0.0
+                    node.eff_doping = 0.0
+                    node.eff_nie = 0.0
+                    node.eff_tau_n = 0.0
+                    node.eff_tau_p = 0.0
+                    node.eff_mobility_n = 0.0
+                    node.eff_mobility_p = 0.0
+                    node.eff_Dn = 0.0
+                    node.eff_Dp = 0.0
+
+            else:
+                cat = MaterialDB.PROPS.get(node.region_name, {'category': 'UNKNOWN'})['category']
+                if cat == 'SEMICONDUCTOR':
+                    node.eff_N_D = float(node.N_D)
+                    node.eff_N_A = float(node.N_A)
+                    node.eff_doping = float(node.doping)
+                    node.eff_nie = float(node.nie)
+                    node.eff_tau_n = float(node.tau_n)
+                    node.eff_tau_p = float(node.tau_p)
+                    node.eff_mobility_n = float(node.mobility_n)
+                    node.eff_mobility_p = float(node.mobility_p)
+                    node.eff_Dn = float(node.Dn)
+                    node.eff_Dp = float(node.Dp)
+                else:
+                    node.eff_N_D = 0.0
+                    node.eff_N_A = 0.0
+                    node.eff_doping = 0.0
+                    node.eff_nie = 0.0
+                    node.eff_tau_n = 0.0
+                    node.eff_tau_p = 0.0
+                    node.eff_mobility_n = 0.0
+                    node.eff_mobility_p = 0.0
+                    node.eff_Dn = 0.0
+                    node.eff_Dp = 0.0
+
+            # Store final numbers for downstream plotting/solvers
+            node.N_D = node.eff_N_D
+            node.N_A = node.eff_N_A
+            node.doping = node.eff_doping
+            node.nie = node.eff_nie
+            node.tau_n = node.eff_tau_n
+            node.tau_p = node.eff_tau_p
+            node.mobility_n = node.eff_mobility_n
+            node.mobility_p = node.eff_mobility_p
+            node.Dn = node.eff_Dn
+            node.Dp = node.eff_Dp
+
+    def _compute_effective_edges(self):
+        for edge in self.mesh.edges:
+            total_edge_cv = sum(edge.sub_cv.values())
+
+            # 1. Edge Epsilon
+            if isinstance(edge.edge_epsilon, dict):
+                if total_edge_cv > 0.0:
+                    edge.eff_epsilon = sum(edge.edge_epsilon[pos] * edge.sub_cv[pos] for pos in edge.edge_epsilon) / total_edge_cv
+                else:
+                    edge.eff_epsilon = sum(edge.edge_epsilon.values()) / len(edge.edge_epsilon)
+            else:
+                edge.eff_epsilon = edge.edge_epsilon if edge.edge_epsilon is not None else 0.0
+
+            # 2. Edge Transport (Mobility & Diffusion)
+            if isinstance(edge.edge_material, dict):
+                semi_keys = [
+                    pos for pos, reg in edge.edge_material.items()
+                    if MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] == 'SEMICONDUCTOR'
+                ]
+                if semi_keys and total_edge_cv > 0.0:
+                    semi_edge_cv = sum(edge.sub_cv[k] for k in semi_keys)
+                    
+                    categories = {MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] for reg in edge.edge_material.values()}
+                    if 'OXIDE' in categories:
+                        phys_divisor = semi_edge_cv
+                    else:
+                        phys_divisor = semi_edge_cv
+                        
+                    edge.eff_mobility_n = sum(edge.edge_mobility_n[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
+                    edge.eff_mobility_p = sum(edge.edge_mobility_p[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
+                    edge.eff_Dn = sum(edge.edge_Dn[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
+                    edge.eff_Dp = sum(edge.edge_Dp[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
+                else:
+                    edge.eff_mobility_n = 0.0
+                    edge.eff_mobility_p = 0.0
+                    edge.eff_Dn = 0.0
+                    edge.eff_Dp = 0.0
+            else:
+                cat = MaterialDB.PROPS.get(edge.edge_material, {'category': 'UNKNOWN'})['category']
+                if cat == 'SEMICONDUCTOR':
+                    edge.eff_mobility_n = float(edge.edge_mobility_n)
+                    edge.eff_mobility_p = float(edge.edge_mobility_p)
+                    edge.eff_Dn = float(edge.edge_Dn)
+                    edge.eff_Dp = float(edge.edge_Dp)
+                else:
+                    edge.eff_mobility_n = 0.0
+                    edge.eff_mobility_p = 0.0
+                    edge.eff_Dn = 0.0
+                    edge.eff_Dp = 0.0
+
+            edge.edge_mobility_n = edge.eff_mobility_n
+            edge.edge_mobility_p = edge.eff_mobility_p
+            edge.edge_Dn = edge.eff_Dn
+            edge.edge_Dp = edge.eff_Dp

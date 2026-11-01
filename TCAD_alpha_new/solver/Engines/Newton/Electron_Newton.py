@@ -1,0 +1,284 @@
+import numpy as np
+from solver.Mathematical_functions.Bernoulli import Bernoulli as B, dBernoulli as dB
+from Physics import constants
+from solver.Current_Density_Engine import CurrentDensityEngine
+
+class ElectronNewton:
+    """
+    Vectorized Newton engine for the 2D Electron Continuity Equation.
+    Computes exact transport derivatives w.r.t phi, n, p and localizes 3N matrix assembly.
+    """
+    def __init__(self, physics_engine, solving_variable, state):
+        self.physics_engine = physics_engine
+        self.solving_variable = solving_variable.upper()  # Configuration for solver variables (e.g., solving_variable)
+        self.Current_Density_Engine = CurrentDensityEngine()
+        self.q = constants.q
+
+        self.ROW_OFFSET = 1  # Electron Continuity sits on row 3i + 1
+        
+        # 1. Initialize static architecture
+        self._setup_geometry(state)
+        self._setup_matrix_coordinates(state)
+        self._setup_boundary_and_oxide_masks(state)
+
+
+
+    # =========================================================================
+    # PHASE 1: STATIC BLUEPRINTING (Runs Once)
+    # =========================================================================
+    def _setup_geometry(self, state):
+        """Pre-calculates all slicing indices for the 2D grid."""
+        N = state.N_unk
+        self.nodes = np.arange(N)
+        
+        # Mask to prevent horizontal wrap-around
+        self.horizontal_fix = np.arange(state.Nx - 1, N - state.Nx, state.Nx)
+        
+        # Valid connections for spatial slicing
+        self.nodes_R = np.delete(np.arange(N - 1), self.horizontal_fix)
+        self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix + 1)
+        # CORRECTED:
+        self.nodes_T = np.arange(N - state.Nx)   # Matches [:-state.Nx] slice
+        self.nodes_B = np.arange(state.Nx, N)    # Matches [state.Nx:] slice
+
+    def _setup_matrix_coordinates(self, state):
+        """Builds the 1D arrays for Row (I) and Col (J) matrix coordinates."""
+        I_row = 3 * self.nodes + self.ROW_OFFSET
+
+        # Must perfectly match the concatenation order in compute_equation()
+        self.I_cached = np.concatenate([
+            I_row, I_row, I_row,                             # Main block:          dF_dpsi,         dF_dn,         dF_dp
+            I_row[self.nodes_R], I_row[self.nodes_R],        # Right connections:   dF_dpsi_right,   dF_dn_right
+            I_row[self.nodes_L], I_row[self.nodes_L],        # Left connections:    dF_dpsi_left,    dF_dn_left
+            I_row[self.nodes_T], I_row[self.nodes_T],        # Top connections:     dF_dpsi_top,     dF_dn_top
+            I_row[self.nodes_B], I_row[self.nodes_B]         # Bottom connections:  dF_dpsi_bottom,  dF_dn_bottom
+        ])
+
+        self.J_cached = np.concatenate([
+            3 * self.nodes,                     3 * self.nodes + 1,                 3 * self.nodes + 2,
+            3 * (self.nodes_R + 1),             3 * (self.nodes_R + 1) + 1,
+            3 * (self.nodes_L - 1),             3 * (self.nodes_L - 1) + 1,
+            3 * (self.nodes_T + state.Nx),      3 * (self.nodes_T + state.Nx) + 1,
+            3 * (self.nodes_B - state.Nx),      3 * (self.nodes_B - state.Nx) + 1
+        ])
+
+    def _setup_boundary_and_oxide_masks(self, state):
+        """Pre-computes boolean arrays for instant boundary wiping at C-speed."""
+        self.ox_idx = state.oxide_idx
+        self.bnd_idx = state.bnd_nodes
+        
+        ox_rows = 3 * self.ox_idx + self.ROW_OFFSET
+        bnd_rows = 3 * self.bnd_idx + self.ROW_OFFSET
+        all_bnd_rows = np.concatenate([ox_rows, bnd_rows])
+        
+        # Boolean tracking against the cached coordinates
+        is_bnd_row = np.isin(self.I_cached, all_bnd_rows)
+        is_main_diag = self.I_cached == self.J_cached
+        
+        # Mask 1: Target all off-diagonal elements in a boundary row to become 0.0
+        self.mask_zero_out = is_bnd_row & ~is_main_diag
+        
+        # Mask 2: Target the main diagonal element in a boundary row to become 1.0
+        self.mask_identity = is_bnd_row & is_main_diag
+
+
+    
+
+    def compute_equation(self, state):
+        N = state.N_unk
+        VT = constants.SimState.VT
+
+        # ========================================================
+        # 1. Potential Differences (Electric Field Drivers)
+        # ========================================================
+        dpsi_x = (state.phi[1:] - state.phi[:-1]) / VT
+        dpsi_y = (state.phi[state.Nx:] - state.phi[:-state.Nx]) / VT
+
+        # ========================================================
+        # 2. Diffusivity Coefficients (From Reference Continuity_Engine)
+        # ========================================================
+        alpha_x_r = self.q * state.Dn_x / (state.dx * state.cv_x[:-1])
+        alpha_x_l = self.q * state.Dn_x / (state.dx * state.cv_x[1:])
+        
+        # Sever horizontal connections at grid boundaries
+        horizontal_fix = np.arange(state.Nx - 1, N - state.Nx, state.Nx)
+        alpha_x_r[horizontal_fix] = 0
+        alpha_x_l[horizontal_fix] = 0
+
+        alpha_y_t = self.q * state.Dn_y / (state.dy * state.cv_y[:-state.Nx])
+        alpha_y_b = self.q * state.Dn_y / (state.dy * state.cv_y[state.Nx:])
+
+        # ========================================================
+        # 3. Base Transport Derivatives w.r.t Electrons (Linear 'n')
+        # ========================================================
+        dFn_dn_main = np.zeros(N)
+        dFn_dn_main[:-1]       += alpha_x_r * B(-dpsi_x)
+        dFn_dn_main[1:]        += alpha_x_l * B(dpsi_x)
+        dFn_dn_main[:-state.Nx] += alpha_y_t * B(-dpsi_y)
+        dFn_dn_main[state.Nx:]  += alpha_y_b * B(dpsi_y)
+
+        # Off-diagonal dependencies
+        dFn_dn_right = np.zeros(N); dFn_dn_right[:-1]       = -alpha_x_r * B(dpsi_x)
+        dFn_dn_left = np.zeros(N); dFn_dn_left[1:]        = -alpha_x_l * B(-dpsi_x)
+        dFn_dn_top = np.zeros(N); dFn_dn_top[:-state.Nx] = -alpha_y_t * B(dpsi_y)
+        dFn_dn_bottom = np.zeros(N); dFn_dn_bottom[state.Nx:]  = -alpha_y_b * B(-dpsi_y)
+
+        # ========================================================
+        # 4. Base Transport Derivatives w.r.t Potential ('phi')
+        # ========================================================
+        # Analytical chain rule: d(Flux)/d(phi_neighbor) = (a / VT) * [ -dB(-dpsi) * n_i - dB(dpsi) * n_j ]
+        
+        # Right Neighbor (i to i + 1)
+        dFn_dpsi_right = np.zeros(N)
+        dFn_dpsi_right[:-1] = (alpha_x_r / VT) * (-dB(-dpsi_x) * state.n[:-1] - dB(dpsi_x) * state.n[1:])
+
+        # Top Neighbor (i to i + Nx) -> Mathematically identical to Right
+        dFn_dpsi_top = np.zeros(N)
+        dFn_dpsi_top[:-state.Nx] = (alpha_y_t / VT) * (-dB(-dpsi_y) * state.n[:-state.Nx] - dB(dpsi_y) * state.n[state.Nx:])
+
+        # Left Neighbor (i to i - 1)
+        dFn_dpsi_left = np.zeros(N)
+        dFn_dpsi_left[1:] = (alpha_x_l / VT) * (-dB(dpsi_x) * state.n[1:] - dB(-dpsi_x) * state.n[:-1])
+
+        # Bottom Neighbor (i to i - Nx) -> Mathematically identical to Left
+        dFn_dpsi_bottom = np.zeros(N)
+        dFn_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (-dB(dpsi_y) * state.n[state.Nx:] - dB(-dpsi_y) * state.n[:-state.Nx])
+
+        # The derivative w.r.t the local node potential is exactly the negative sum of its outgoing edge dependencies
+        dFn_dpsi_main = -(dFn_dpsi_right + dFn_dpsi_left + dFn_dpsi_top + dFn_dpsi_bottom)
+
+        # ========================================================
+        # 5. Residual Calculation (F_n)
+        # ========================================================
+        # np.roll wrapping is perfectly safe here because dFn_dn_right and dFn_dn_left are 
+        # rigorously zeroed out at the boundaries by horizontal_fix.
+        F_n = (dFn_dn_main * state.n +
+               dFn_dn_right * np.roll(state.n, -1) +
+               dFn_dn_left * np.roll(state.n, 1) +
+               dFn_dn_top * np.roll(state.n, -state.Nx) +
+               dFn_dn_bottom * np.roll(state.n, state.Nx))
+
+        # ========================================================
+        # 6. Recombination Injection
+        # ========================================================
+        R, dR_dn, dR_dp = self.physics_engine.get_newton_recombination(
+            n=state.n, p=state.p, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p
+        )
+        
+        # Assuming F_n = Transport + qU
+        F_n += self.q * R
+        dFn_dn_main += self.q * dR_dn
+        dFn_dp_main = self.q * dR_dp
+
+
+        # ========================================================
+        # 6. Generation Injection
+        # ========================================================
+
+        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
+        Jn_edge_x = current_dict['Jn_x']
+        Jn_edge_y = current_dict['Jn_y']
+        Jp_edge_x = current_dict['Jp_x']
+        Jp_edge_y = current_dict['Jp_y']
+
+        E_edge_x = dpsi_x * VT / state.dx
+        E_edge_y = dpsi_y * VT / state.dy
+
+
+        generation_main_diag, generation_b = self.physics_engine.get_generation(
+            n = state.n, p = state.p, 
+            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
+            Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
+            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y
+        )
+
+        F_n -= generation_b
+
+        # ========================================================
+        # 7. Variable Strategy Transformation (Chain Rule)
+        # ========================================================
+
+        if self.solving_variable in ['QUASI_FERMI', 'SLOTBOOM']:
+            if self.solving_variable == 'QUASI_FERMI':
+                dn_dpsi = state.n / VT
+            else:
+                dn_dpsi = state.nie * np.exp(state.phi / VT) / VT
+                
+            dFn_dpsi_main += dFn_dn_main * dn_dpsi
+            dFn_dpsi_right += dFn_dn_right * np.roll(dn_dpsi, -1)
+            dFn_dpsi_left += dFn_dn_left * np.roll(dn_dpsi, 1)
+            dFn_dpsi_top += dFn_dn_top * np.roll(dn_dpsi, -state.Nx)
+            dFn_dpsi_bottom += dFn_dn_bottom * np.roll(dn_dpsi, state.Nx)
+
+
+        if self.solving_variable == 'LOGARITHMIC':
+            dFn_dn_main *= state.n
+            dFn_dn_right    *= np.roll(state.n, -1)
+            dFn_dn_left    *= np.roll(state.n, 1)
+            dFn_dn_top    *= np.roll(state.n, -state.Nx)
+            dFn_dn_bottom    *= np.roll(state.n, state.Nx)
+            dFn_dp_main *= state.p
+
+            
+        elif self.solving_variable == 'QUASI_FERMI':
+            dFn_dn_main *= (-state.n / VT)
+            dFn_dn_right    *= (-np.roll(state.n, -1) / VT)
+            dFn_dn_left    *= (-np.roll(state.n, 1) / VT)
+            dFn_dn_top    *= (-np.roll(state.n, -state.Nx) / VT)
+            dFn_dn_bottom    *= (-np.roll(state.n, state.Nx) / VT)
+            dFn_dp_main *= (state.p / VT)
+
+
+        elif self.solving_variable == 'SLOTBOOM':
+            # Slotboom variables: u = Phi_n, v = Phi_p
+            # n = nie * exp(phi / VT) * u  =>  dn/du = nie * exp(phi / VT)
+            # p = nie * exp(-phi / VT) * v =>  dp/dv = nie * exp(-phi / VT)
+            
+            dn_du = state.nie * np.exp(state.phi / VT)
+            dp_dv = state.nie * np.exp(-state.phi / VT)
+            
+            dFn_dn_main *= dn_du
+            dFn_dn_right    *= np.roll(dn_du, -1)
+            dFn_dn_left    *= np.roll(dn_du, 1)
+            dFn_dn_top    *= np.roll(dn_du, -state.Nx)
+            dFn_dn_bottom    *= np.roll(dn_du, state.Nx)
+            
+            dFn_dp_main *= dp_dv
+
+
+
+        # ----------------------------------------------------
+        # 8. Concatenate 
+        # ----------------------------------------------------
+        V_loc = np.concatenate([
+            dFn_dpsi_main,                  dFn_dn_main,                    dFn_dp_main,
+            dFn_dpsi_right[self.nodes_R],   dFn_dn_right[self.nodes_R],
+            dFn_dpsi_left[self.nodes_L],    dFn_dn_left[self.nodes_L],
+            dFn_dpsi_top[self.nodes_T],     dFn_dn_top[self.nodes_T],
+            dFn_dpsi_bottom[self.nodes_B],  dFn_dn_bottom[self.nodes_B]
+        ])
+
+        # ----------------------------------------------------
+        # 9. Apply Boolean Masks natively
+        # ----------------------------------------------------
+        # Execute the masks instantly in C-memory
+        V_loc[self.mask_zero_out] = 0.0
+        V_loc[self.mask_identity] = 1.0
+
+        # Update the residual equations for boundaries
+        F_n[self.ox_idx] = 0.0
+
+
+        F_n[self.bnd_idx] = 0.0
+        # if self.solving_variable == 'logarithmic':
+        #     F_n[self.bnd_idx] = np.log(state.n[self.bnd_idx] / state.n_bnd[self.bnd_idx])
+        # elif self.solving_variable == 'linear':
+        #     F_n[self.bnd_idx] = state.n[self.bnd_idx] - state.n_bnd[self.bnd_idx]
+        # elif self.solving_variable in ['quasi_fermi', 'slotboom']:
+        #     F_n[self.bnd_idx] = state.phi_n[self.bnd_idx] - state.applied_voltage[self.bnd_idx]
+
+
+
+        # Flat, rigorous matrix package ready for the assembler
+        return F_n, V_loc
+

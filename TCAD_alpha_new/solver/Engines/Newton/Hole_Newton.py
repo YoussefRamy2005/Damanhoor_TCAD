@@ -1,0 +1,220 @@
+import numpy as np
+from solver.Mathematical_functions.Bernoulli import Bernoulli as B, dBernoulli as dB
+from Physics import constants
+from solver.Current_Density_Engine import CurrentDensityEngine
+
+class HoleNewton:
+    """
+    Vectorized Newton engine for the 2D Hole Continuity Equation.
+    Computes exact transport derivatives w.r.t phi, n, p and localizes 3N matrix assembly.
+    """
+    def __init__(self, physics_engine, solving_variable, state):
+        self.physics_engine = physics_engine
+        self.solving_variable = solving_variable.upper()  
+        self.Current_Density_Engine = CurrentDensityEngine()
+        self.q = constants.q
+
+        # Hole Continuity sits on row 3i + 2
+        self.ROW_OFFSET = 2  
+        
+        self._setup_geometry(state)
+        self._setup_matrix_coordinates(state)
+        self._setup_boundary_and_oxide_masks(state)
+
+
+
+    def _setup_geometry(self, state):
+        N = state.N_unk
+        self.nodes = np.arange(N)
+        self.horizontal_fix = np.arange(state.Nx - 1, N - state.Nx, state.Nx)
+        self.nodes_R = np.delete(np.arange(N - 1), self.horizontal_fix)
+        self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix + 1)
+        self.nodes_T = np.arange(N - state.Nx)   
+        self.nodes_B = np.arange(state.Nx, N)    
+
+
+    def _setup_matrix_coordinates(self, state):
+        I_row = 3 * self.nodes + self.ROW_OFFSET
+        self.I_cached = np.concatenate([
+            I_row, I_row, I_row,                            # Main block:          dF_dpsi,         dF_dn,         dF_dp 
+            I_row[self.nodes_R], I_row[self.nodes_R],       # Right connections:   dF_dpsi_right,   dF_dp_right
+            I_row[self.nodes_L], I_row[self.nodes_L],       # Left connections:    dF_dpsi_left,    dF_dp_left
+            I_row[self.nodes_T], I_row[self.nodes_T],       # Top connections:     dF_dpsi_top,     dF_dp_top 
+            I_row[self.nodes_B], I_row[self.nodes_B]        # Bottom connections:  dF_dpsi_bottom,  dF_dp_bottom 
+        ])
+
+        self.J_cached = np.concatenate([
+            3 * self.nodes,                     3 * self.nodes + 1,                 3 * self.nodes + 2,
+            3 * (self.nodes_R + 1),             3 * (self.nodes_R + 1) + 2,                                 # Notice +2 for Hole column
+            3 * (self.nodes_L - 1),             3 * (self.nodes_L - 1) + 2,
+            3 * (self.nodes_T + state.Nx),      3 * (self.nodes_T + state.Nx) + 2,
+            3 * (self.nodes_B - state.Nx),      3 * (self.nodes_B - state.Nx) + 2
+        ])
+
+    def _setup_boundary_and_oxide_masks(self, state):
+        self.ox_idx = state.oxide_idx
+        self.bnd_idx = state.bnd_nodes
+        
+        ox_rows = 3 * self.ox_idx + self.ROW_OFFSET
+        bnd_rows = 3 * self.bnd_idx + self.ROW_OFFSET
+        all_bnd_rows = np.concatenate([ox_rows, bnd_rows])
+        
+        is_bnd_row = np.isin(self.I_cached, all_bnd_rows)
+        is_main_diag = self.I_cached == self.J_cached
+        
+        self.mask_zero_out = is_bnd_row & ~is_main_diag
+        self.mask_identity = is_bnd_row & is_main_diag
+
+
+
+
+
+    def compute_equation(self, state):
+        N = state.N_unk
+        VT = constants.SimState.VT
+
+        # 1. Potential Differences (Electric Field Drivers)
+        dpsi_x = (state.phi[1:] - state.phi[:-1]) / VT
+        dpsi_y = (state.phi[state.Nx:] - state.phi[:-state.Nx]) / VT
+
+        # 2. Diffusivity Coefficients for Holes
+        alpha_x_r = self.q * state.Dp_x / (state.dx * state.cv_x[:-1])
+        alpha_x_l = self.q * state.Dp_x / (state.dx * state.cv_x[1:])
+        
+        horizontal_fix = np.arange(state.Nx - 1, N - state.Nx, state.Nx)
+        alpha_x_r[horizontal_fix] = 0
+        alpha_x_l[horizontal_fix] = 0
+
+        alpha_y_t = self.q * state.Dp_y / (state.dy * state.cv_y[:-state.Nx])
+        alpha_y_b = self.q * state.Dp_y / (state.dy * state.cv_y[state.Nx:])
+
+        # 3. Base Transport Derivatives w.r.t Holes (Linear 'p')
+        # Notice the Bernoulli arguments are inverted compared to ElectronNewton
+        dFp_dp_main = np.zeros(N)
+        dFp_dp_main[:-1]       += alpha_x_r * B(dpsi_x)
+        dFp_dp_main[1:]        += alpha_x_l * B(-dpsi_x)
+        dFp_dp_main[:-state.Nx] += alpha_y_t * B(dpsi_y)
+        dFp_dp_main[state.Nx:]  += alpha_y_b * B(-dpsi_y)
+
+        dFp_dp_right = np.zeros(N); dFp_dp_right[:-1]       = -alpha_x_r * B(-dpsi_x)
+        dFp_dp_left = np.zeros(N); dFp_dp_left[1:]        = -alpha_x_l * B(dpsi_x)
+        dFp_dp_top = np.zeros(N); dFp_dp_top[:-state.Nx] = -alpha_y_t * B(-dpsi_y)
+        dFp_dp_bottom = np.zeros(N); dFp_dp_bottom[state.Nx:]  = -alpha_y_b * B(dpsi_y)
+
+        # 4. Base Transport Derivatives w.r.t Potential ('phi')
+        # The chain rule derivation for holes yields positive additions for the dB components
+        dFp_dpsi_right = np.zeros(N)
+        dFp_dpsi_right[:-1] = (alpha_x_r / VT) * (dB(dpsi_x) * state.p[:-1] + dB(-dpsi_x) * state.p[1:])
+
+        dFp_dpsi_top = np.zeros(N)
+        dFp_dpsi_top[:-state.Nx] = (alpha_y_t / VT) * (dB(dpsi_y) * state.p[:-state.Nx] + dB(-dpsi_y) * state.p[state.Nx:])
+
+        dFp_dpsi_left = np.zeros(N)
+        dFp_dpsi_left[1:] = (alpha_x_l / VT) * (dB(-dpsi_x) * state.p[1:] + dB(dpsi_x) * state.p[:-1])
+
+        dFp_dpsi_bottom = np.zeros(N)
+        dFp_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (dB(-dpsi_y) * state.p[state.Nx:] + dB(dpsi_y) * state.p[:-state.Nx])
+
+        dFp_dpsi_main = -(dFp_dpsi_right + dFp_dpsi_left + dFp_dpsi_top + dFp_dpsi_bottom)
+
+        # 5. Residual Calculation (F_p)
+        F_p = (dFp_dp_main * state.p +
+               dFp_dp_right * np.roll(state.p, -1) +
+               dFp_dp_left * np.roll(state.p, 1) +
+               dFp_dp_top * np.roll(state.p, -state.Nx) +
+               dFp_dp_bottom * np.roll(state.p, state.Nx))
+
+        # 6. Recombination Injection
+        R, dR_dn, dR_dp = self.physics_engine.get_newton_recombination(
+            n=state.n, p=state.p, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p
+        )
+        
+        F_p += self.q * R
+        dFp_dp_main += self.q * dR_dp
+        dFp_dn_main = self.q * dR_dn
+
+
+
+        # ========================================================
+        # 6. Generation Injection
+        # ========================================================
+
+        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
+        Jn_edge_x = current_dict['Jn_x']
+        Jn_edge_y = current_dict['Jn_y']
+        Jp_edge_x = current_dict['Jp_x']
+        Jp_edge_y = current_dict['Jp_y']
+
+        E_edge_x = dpsi_x * VT / state.dx
+        E_edge_y = dpsi_y * VT / state.dy
+
+
+        generation_main_diag, generation_b = self.physics_engine.get_generation(
+            n = state.n, p = state.p, 
+            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
+            Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
+            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y
+        )
+
+        F_p -= generation_b
+
+
+
+        # 7. Variable Strategy Transformation (Chain Rule)
+        if self.solving_variable in ['QUASI_FERMI', 'SLOTBOOM']:
+            if self.solving_variable == 'QUASI_FERMI':
+                dp_dpsi = -state.p / VT
+            else:
+                dp_dpsi = -state.nie * np.exp(-state.phi / VT) / VT
+                
+            dFp_dpsi_main += dFp_dp_main * dp_dpsi
+            dFp_dpsi_right += dFp_dp_right * np.roll(dp_dpsi, -1)
+            dFp_dpsi_left += dFp_dp_left * np.roll(dp_dpsi, 1)
+            dFp_dpsi_top += dFp_dp_top * np.roll(dp_dpsi, -state.Nx)
+            dFp_dpsi_bottom += dFp_dp_bottom * np.roll(dp_dpsi, state.Nx)
+
+        if self.solving_variable == 'LOGARITHMIC':
+            dFp_dp_main *= state.p
+            dFp_dp_right    *= np.roll(state.p, -1)
+            dFp_dp_left    *= np.roll(state.p, 1)
+            dFp_dp_top    *= np.roll(state.p, -state.Nx)
+            dFp_dp_bottom    *= np.roll(state.p, state.Nx)
+            dFp_dn_main *= state.n
+            
+        elif self.solving_variable == 'QUASI_FERMI':
+            # Note the positive sign for holes compared to electrons
+            dFp_dp_main *= (state.p / VT)
+            dFp_dp_right    *= (np.roll(state.p, -1) / VT)
+            dFp_dp_left    *= (np.roll(state.p, 1) / VT)
+            dFp_dp_top    *= (np.roll(state.p, -state.Nx) / VT)
+            dFp_dp_bottom    *= (np.roll(state.p, state.Nx) / VT)
+            dFp_dn_main *= (-state.n / VT)
+
+        elif self.solving_variable == 'SLOTBOOM':
+            dn_du = state.nie * np.exp(state.phi / VT)
+            dp_dv = state.nie * np.exp(-state.phi / VT)
+            
+            dFp_dp_main *= dp_dv
+            dFp_dp_right    *= np.roll(dp_dv, -1)
+            dFp_dp_left    *= np.roll(dp_dv, 1)
+            dFp_dp_top    *= np.roll(dp_dv, -state.Nx)
+            dFp_dp_bottom    *= np.roll(dp_dv, state.Nx)
+            dFp_dn_main *= dn_du
+
+        # 8. Concatenate 
+        V_loc = np.concatenate([
+            dFp_dpsi_main,                  dFp_dn_main,                    dFp_dp_main,
+            dFp_dpsi_right[self.nodes_R],   dFp_dp_right[self.nodes_R],
+            dFp_dpsi_left[self.nodes_L],    dFp_dp_left[self.nodes_L],
+            dFp_dpsi_top[self.nodes_T],     dFp_dp_top[self.nodes_T],
+            dFp_dpsi_bottom[self.nodes_B],  dFp_dp_bottom[self.nodes_B]
+        ])
+
+        # 9. Apply Boolean Masks
+        V_loc[self.mask_zero_out] = 0.0
+        V_loc[self.mask_identity] = 1.0
+
+        F_p[self.ox_idx] = 0.0
+        F_p[self.bnd_idx] = 0.0
+
+        return F_p, V_loc
