@@ -71,5 +71,5 @@ PASSLER = {
 # --- Velocity Saturation Parameters ---
 beta_n = 2.0
 beta_p = 1.0
-v_sat_n = 1.035e7  # cm/s
-v_sat_p = 1.035e7 # cm/s
+v_sat_n = 10349391.06  # cm/s
+v_sat_p = 10349391.06 # cm/s

@@ -170,7 +170,7 @@ if __name__ == "__main__":
         contact_name="drain",
         v_start=0,    # Accumulation regime for P-type substrate.
         v_stop=4,      # Strong inversion regime.
-        num_steps=60,     # Increase the number of steps for smoother convergence.
+        num_steps=40,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,
         cutback_ratio = 2, 
@@ -182,7 +182,16 @@ if __name__ == "__main__":
 
     # 2. Extract I-V Data for plotting
     voltages, currents = sweeper.extract_iv_data(Drain_bias, 'Drain')
-    pd.DataFrame({'Drain Voltage': voltages, 'Drain Current': currents}).to_csv("Simulation_results/MOSFET_arora.csv", index=False)
+    # 1. Get the exact directory where MOSFET.py is located
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+
+    # 2. Build the absolute path to the Simulation_results folder and ensure it exists
+    results_dir = os.path.join(script_dir, "Simulation_results")
+    os.makedirs(results_dir, exist_ok=True)
+
+    # 3. Save the CSV using the absolute path
+    csv_path = os.path.join(results_dir, "MOSFET_arora.csv")
+    pd.DataFrame({'Drain Voltage': voltages, 'Drain Current': currents}).to_csv(csv_path, index=False)
     # 3. Extract the final solver to plot the Heatmaps and spatial distribution
     final_state_drain_bias = Drain_bias[-1]['state_data']
     
