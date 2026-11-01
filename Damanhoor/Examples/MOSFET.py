@@ -182,7 +182,7 @@ if __name__ == "__main__":
 
     # 2. Extract I-V Data for plotting
     voltages, currents = sweeper.extract_iv_data(Drain_bias, 'Drain')
-    pd.DataFrame({'Drain Voltage': voltages, 'Drain Current': currents}).to_csv("Simulation_results/MOSFET_new_FVM_nofmob.csv", index=False)
+    pd.DataFrame({'Drain Voltage': voltages, 'Drain Current': currents}).to_csv("Simulation_results/MOSFET_n10e22.csv", index=False)
     # 3. Extract the final solver to plot the Heatmaps and spatial distribution
     final_state_drain_bias = Drain_bias[-1]['state_data']
     
@@ -203,7 +203,7 @@ if __name__ == "__main__":
     # Go up one directory level from Examples folder to reach project root.
 
     # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "MOSFET_new_FVM_nofmob.dat")
+    data_file = os.path.join(base_dir, "baraa_tests/MOSFET_n10e22.dat")
 
     # 3. Pass the complete file path to the save function.
     save_simulation(
