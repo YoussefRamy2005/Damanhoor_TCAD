@@ -144,7 +144,7 @@ if __name__ == "__main__":
     adapter = TCADDataAdapter(mesher_obj=mesher)
 
     # Instantiate the Sweep class and pass the Adapter and solver class (make sure DCSweep is imported above)
-    sweeper = DCSweep(adapter=adapter, solving_method='gummel_newton', physics_engine = physics_engine)
+    sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine = physics_engine)
 
 
     Gate_bias = sweeper.run_sweep(
@@ -182,7 +182,7 @@ if __name__ == "__main__":
 
     # 2. Extract I-V Data for plotting
     voltages, currents = sweeper.extract_iv_data(Drain_bias, 'Drain')
-    pd.DataFrame({'Drain Voltage': voltages, 'Drain Current': currents}).to_csv("Simulation_results/MOSFET_arora.csv", index=False)
+    pd.DataFrame({'Drain Voltage': voltages, 'Drain Current': currents}).to_csv("MOSFET_vsat_silvaco_precise.csv", index=False)
     # 3. Extract the final solver to plot the Heatmaps and spatial distribution
     final_state_drain_bias = Drain_bias[-1]['state_data']
     
@@ -203,7 +203,7 @@ if __name__ == "__main__":
     # Go up one directory level from Examples folder to reach project root.
 
     # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "baraa_tests/MOSFET_arora.dat")
+    data_file = os.path.join(base_dir, "baraa_tests/MOSFET_vsat_silvaco_precise.dat")
 
     # 3. Pass the complete file path to the save function.
     save_simulation(
