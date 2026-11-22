@@ -144,7 +144,7 @@ if __name__ == "__main__":
     adapter = TCADDataAdapter(mesher_obj=mesher)
 
     # Instantiate the Sweep class and pass the Adapter and solver class (make sure DCSweep is imported above)
-    sweeper = DCSweep(adapter=adapter, solving_method='gummel_newton', physics_engine = physics_engine)
+    sweeper = DCSweep(adapter=adapter, solving_method='gummel', physics_engine = physics_engine)
 
 
     Gate_bias = sweeper.run_sweep(
@@ -170,7 +170,7 @@ if __name__ == "__main__":
         contact_name="drain",
         v_start=0,    # Accumulation regime for P-type substrate.
         v_stop=4,      # Strong inversion regime.
-        num_steps=40,     # Increase the number of steps for smoother convergence.
+        num_steps=60,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,
         cutback_ratio = 2, 

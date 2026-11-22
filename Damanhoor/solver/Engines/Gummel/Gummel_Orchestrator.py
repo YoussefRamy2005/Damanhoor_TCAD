@@ -35,7 +35,7 @@ class GummelOrchestrator:
     # ==========================================
     # Main Solver Routines
     # ==========================================
-    def solve_gummel_loop(self, max_iter=40, tol_phi=1e-5, tol_n=1e-4, tol_p=1e-4, tol_phi_rhs=-26, tol_n_rhs=-17.3, tol_p_rhs=-17.3):
+    def solve_gummel_loop(self, max_iter=1000, tol_phi=1e-5, tol_n=1e-4, tol_p=1e-4, tol_phi_rhs=-26, tol_n_rhs=-17.3, tol_p_rhs=-17.3):
         """Executes the coupled Drift-Diffusion Newton-Gummel loop."""
 
         # --- SILVACO-STYLE HEADER ---
