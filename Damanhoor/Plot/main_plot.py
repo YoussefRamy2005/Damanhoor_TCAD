@@ -35,7 +35,7 @@ def run_post_processing():
 
     data_file = os.path.join(
         base_dir,
-        "baraa_tests/MOSFET_n10e22.dat"
+        "baraa_tests/MOSFET_vsat_silvaco.dat"
     )
 
     # 4. Load the simulation data.

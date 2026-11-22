@@ -144,7 +144,7 @@ if __name__ == "__main__":
     adapter = TCADDataAdapter(mesher_obj=mesher)
 
     # Instantiate the Sweep class and pass the Adapter and solver class (make sure DCSweep is imported above)
-    sweeper = DCSweep(adapter=adapter, solving_method='gummel', physics_engine = physics_engine)
+    sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine = physics_engine)
 
 
     Gate_bias = sweeper.run_sweep(
@@ -212,7 +212,7 @@ if __name__ == "__main__":
     # Go up one directory level from Examples folder to reach project root.
 
     # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "baraa_tests/MOSFET_arora.dat")
+    data_file = os.path.join(base_dir, "baraa_tests/MOSFET_vsat_silvaco_precise.dat")
 
     # 3. Pass the complete file path to the save function.
     save_simulation(
