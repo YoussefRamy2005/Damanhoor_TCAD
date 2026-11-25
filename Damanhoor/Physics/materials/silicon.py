@@ -12,6 +12,7 @@ Nv_300 = 1.04e19   # cm^-3
 tau_n0 = 1.0e-7    # s (0.1 microsecond for electrons)    
 tau_p0 = 1.0e-7    # s (0.1 microsecond for holes)
 N_ref_tau = 5.0e16 # cm^-3 (reference concentration for lifetime degradation)
+E_trap = 0.0  # eV (ETRAP, ATLAS Table 3-84)
 
 # Auger Recombination Constants (Typical Si defaults)
 Cn_auger = 2.8e-31 # cm^6/s
@@ -34,19 +35,22 @@ Bp_ii = 2.036e6    # V/cm
 beta_n_ii = 1.0
 beta_p_ii = 1.0
 
-# --- Mobility Constants (Arora) ---
+# --- Mobility Constants (Arora - ATLAS Table 3-46) ---
 arora_n = {
-    'mu_min': 88,      # cm^2/Vs
-    'mu_max': 1340.0,    # cm^2/Vs
-    'N_ref': 1.432e17,    # cm^-3
-    'alpha': 0.88
+    'mu1': 88.0,          # MU1N.ARORA (cm^2/Vs)
+    'mu2': 1252.0,        # MU2N.ARORA (cm^2/Vs)
+    'alpha': -0.57,       # ALPHAN.ARORA
+    'beta': -2.33,        # BETAN.ARORA 
+    'gamma': 2.546,       # GAMMAN.ARORA 
+    'N_crit': 1.432e17    # NCRITN.ARORA (cm^-3)
 }
-
 arora_p = {
-    'mu_min': 54.3,      # cm^2/Vs
-    'mu_max': 461.3,     # cm^2/Vs
-    'N_ref': 2.67e17,    # cm^-3
-    'alpha': 0.88
+    'mu1': 54.3,          # MU1P.ARORA (cm^2/Vs)
+    'mu2': 407.0,         # MU2P.ARORA (cm^2/Vs)
+    'alpha': -0.57,       # ALPHAP.ARORA
+    'beta': -2.33,        # BETAP.ARORA
+    'gamma': 2.546,       # GAMMAP.ARORA
+    'N_crit': 2.67e17     # NCRITP.ARORA (cm^-3)
 }
 
 # --- Bandgap Narrowing (BGN) Constants ---
@@ -64,12 +68,20 @@ KLAASSEN = {
 
 # --- Passler Model Constants ---
 PASSLER = {
-    'Passler_theta': 419.0, # Effective Debye temperature in Kelvin
-    'Passler_p': 2.33       # Power parameter
+    'Passler_alpha': 3.18e-4, # A.PASSLER (eV/K)
+    'Passler_theta': 406.0,   # T.PASSLER (K)
+    'Passler_p': 2.33         # P.PASSLER
 }
 
-# --- Velocity Saturation Parameters ---
+# --- Velocity Saturation Parameters (ATLAS Table 3-78) ---
 beta_n = 2.0
 beta_p = 1.0
+alpha_fld_n, theta_fld_n, tnom_fld_n = 2.4e7, 0.8, 600.0
+alpha_fld_p, theta_fld_p, tnom_fld_p = 2.4e7, 0.8, 600.0
+
+# Canali optional parameters
+n_beta0, n_betaexp = 1.109, 0.66
+p_beta0, p_betaexp = 1.213, 0.17
+
 v_sat_n = 10349391.06  # cm/s
 v_sat_p = 10349391.06 # cm/s

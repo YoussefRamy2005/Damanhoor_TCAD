@@ -18,9 +18,11 @@ def calculate_srh_recombination(n, p, nie, tau_n, tau_p, carrier_type='n'):
     main_diag = np.zeros_like(n)
     b_vec = np.zeros_like(n)
     q = constants.q
-
-    denom = tau_p * (n + nie) + tau_n * (p + nie)
-    denom = np.maximum(denom, 1e-10)
+    VT = constants.SimState.VT
+    n1 = nie * np.exp(silicon.E_trap / VT)
+    p1 = nie * np.exp(-silicon.E_trap / VT)
+    denom = tau_p * (n + n1) + tau_n * (p + p1)
+    denom = np.maximum(denom, 1e-20)
     
     if carrier_type == 'n':
         main_diag += (q * p / denom)
@@ -50,19 +52,21 @@ def calculate_direct_recombination(n, p, nie, carrier_type='n'):
 
 def calculate_SRH_recombination_newton(n, p, nie, tau_n, tau_p):
     """Calculates SRH recombination rate and its analytical derivatives for Newton solver."""
+    VT = constants.SimState.VT
+    n1 = nie * np.exp(silicon.E_trap / VT)
+    p1 = nie * np.exp(-silicon.E_trap / VT)
 
     np_diff = n * p - nie**2
-    # Avoid division by zero by adding a small epsilon to the denominator
-    denom = tau_p * (n + nie) + tau_n * (p + nie) + 1e-20
+    denom = tau_p * (n + n1) + tau_n * (p + p1) + 1e-20
     denom_sq = denom**2
-    
+
     # Rate
     R_srh = np_diff / denom
-    
+
     # Derivatives
     dR_dn = (p * denom - np_diff * tau_p) / denom_sq
     dR_dp = (n * denom - np_diff * tau_n) / denom_sq
-    
+
     return R_srh, dR_dn, dR_dp
 
 def calculate_Auger_recombination_newton(n, p, nie):

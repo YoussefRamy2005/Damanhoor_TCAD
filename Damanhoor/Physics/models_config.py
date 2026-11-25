@@ -28,5 +28,5 @@ class PhysicsConfig:
     DOS_temperature_dependence: bool = True
     
     # Bandgap Narrowing Models
-    bgn_KLAASSEN: bool = False 
-    bgn_SLOOTBOOM: bool = True
+    bgn_KLAASSEN: bool = True
+    bgn_SLOOTBOOM: bool = False 
