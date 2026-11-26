@@ -35,7 +35,11 @@ def run_post_processing():
 
     data_file = os.path.join(
         base_dir,
-        "baraa_tests/MOSFET_vsat_silvaco_precise_fvm_carriers.dat"
+        "baraa_tests/MOSFET_basetest.dat"
+    )
+    data_file_new = os.path.join(
+        base_dir,
+        "baraa_tests/MOSFET_ID_VG_VD0.8.dat"
     )
 
     # 4. Load the simulation data.
@@ -137,7 +141,7 @@ def run_post_processing():
         voltages,
         currents,
         title='MOSFET_simulation.dat',
-        log_scale=False
+        log_scale=True
     )
 
     # ==========================================

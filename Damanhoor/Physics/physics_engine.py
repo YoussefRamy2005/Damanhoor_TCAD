@@ -76,8 +76,8 @@ class PhysicsEngine:
         if cat == 'SEMICONDUCTOR':
             # For now, defaults to Silicon. Easily extendable to Ge, SiC, etc.
             return {
-                'mu0_n': silicon.arora_n['mu_max'],
-                'mu0_p': silicon.arora_p['mu_max'],
+                'mu0_n': silicon.arora_n['mu1'] + silicon.arora_n['mu2'],
+                'mu0_p': silicon.arora_p['mu1'] + silicon.arora_p['mu2'],
                 'tau0_n': silicon.tau_n0,
                 'tau0_p': silicon.tau_p0
             }

@@ -33,22 +33,19 @@ def calculate_temperature_dependent_bandgap_Passler(temp=None):
     if temp is None:
         temp = constants.SimState.T
 
-    # Fetch material properties
     Eg_300 = silicon.Eg_300
-    Eg_alpha = silicon.Eg_alpha
-
-    # Typical values for Silicon (Si):
-    Passler_theta = 419.0  # Effective Debye temperature in Kelvin
-    Passler_p = 2.33       # Power parameter
+    Passler_alpha = silicon.PASSLER['Passler_alpha']
+    Passler_theta = silicon.PASSLER['Passler_theta']
+    Passler_p = silicon.PASSLER['Passler_p']
     
     # 1. Reverse calculate EG0 (Bandgap at 0 K) to ensure Eg(300) = Eg_300
     term_300_inner = 1.0 + ((2.0 * 300.0) / Passler_theta) ** (1.0 / Passler_p)
-    term_300 = (Eg_alpha * Passler_theta / 2.0) * ( (term_300_inner ** Passler_p) - 1.0 )
+    term_300 = (Passler_alpha * Passler_theta / 2.0) * ( (term_300_inner ** Passler_p) - 1.0 )
     EG0 = Eg_300 + term_300
     
     # 2. Calculate Eg at the target simulation temperature T
     term_temp_inner = 1.0 + ((2.0 * temp) / Passler_theta) ** (1.0 / Passler_p)
-    term_temp = (Eg_alpha * Passler_theta / 2.0) * ( (term_temp_inner ** Passler_p) - 1.0 )
+    term_temp = (Passler_alpha * Passler_theta / 2.0) * ( (term_temp_inner ** Passler_p) - 1.0 )
     Eg_T = EG0 - term_temp
     
     return Eg_T

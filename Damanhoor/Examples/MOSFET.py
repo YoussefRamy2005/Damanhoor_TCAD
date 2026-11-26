@@ -383,6 +383,7 @@ if __name__ == "__main__":
 
     # Instantiate the Sweep class and pass the Adapter and solver class (make sure DCSweep is imported above)
     sweeper = DCSweep(adapter=adapter, solving_method='gummel_newton', physics_engine = physics_engine)
+    sweeper = DCSweep(adapter=adapter, solving_method='gummel_newton', physics_engine = physics_engine)
 
 
     # Gate_bias = sweeper.run_sweep(
@@ -458,6 +459,7 @@ if __name__ == "__main__":
         cutback_config = True,
         cutback_ratio = 2, 
         max_cutback = 8,
+        max_cutback = 8,
         guess_strategy = 'ZERO_ORDER',
         solving_variable = 'quasi_fermi',
         ext_initial_guess = None
@@ -475,13 +477,20 @@ if __name__ == "__main__":
         max_steps = 201,
         cutback_config = True,
         cutback_ratio = 2, 
-        max_cutback = 8,
+        max_cutback = 4,
         guess_strategy = 'ZERO_ORDER',
         solving_variable = 'quasi_fermi',
         ext_initial_guess = final_state_drain_bias
+        ext_initial_guess = final_state_drain_bias
     )
 
+
+    # 3. Extract the final solver to plot the Heatmaps and spatial distribution
+    
+
+
     # 2. Extract I-V Data for plotting
+    voltages, currents = sweeper.extract_iv_data(Gate_bias, 'Drain')
     voltages, currents = sweeper.extract_iv_data(Gate_bias, 'Drain')
     # 1. Get the exact directory where MOSFET.py is located
     script_dir = os.path.dirname(os.path.abspath(__file__))

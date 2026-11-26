@@ -8,7 +8,7 @@ q = 1.60218e-19                  # C
 # 2. Dynamic Simulation State (Supports Temperature Sweep)
 class SimState:
     T = 300.0  # Default initial temperature in Kelvin
-    VT = K_B * 300.0  # Default thermal voltage in eV
+    VT = K_B * T  # Default thermal voltage in eV
     
     @classmethod
     def update_temperature(cls, new_temp):

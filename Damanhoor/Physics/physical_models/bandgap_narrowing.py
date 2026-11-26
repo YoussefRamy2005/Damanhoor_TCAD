@@ -16,7 +16,7 @@ def calculate_nie_node(ni_base, total_impurity, params):
     abs_dop = abs(total_impurity)
     
     # This 'if' is a mathematical piecewise boundary, not a config flag
-    if abs_dop > bgn_n:
+    if abs_dop > 0.0:
         ln_N = np.log(abs_dop / bgn_n)
         delta_Eg = bgn_e * (ln_N + np.sqrt(ln_N**2 + bgn_c)) 
         
