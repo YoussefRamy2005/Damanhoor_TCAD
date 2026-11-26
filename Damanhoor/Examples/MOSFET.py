@@ -144,44 +144,46 @@ if __name__ == "__main__":
     adapter = TCADDataAdapter(mesher_obj=mesher)
 
     # Instantiate the Sweep class and pass the Adapter and solver class (make sure DCSweep is imported above)
-    sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine = physics_engine)
-
-
-    Gate_bias = sweeper.run_sweep(
-        contact_name="Gate",
-        v_start=0,    # Accumulation regime for P-type substrate.
-        v_stop=2,      # Strong inversion regime.
-        num_steps=20,     # Increase the number of steps for smoother convergence.
-        max_steps = 201,
-        cutback_config = True,
-        cutback_ratio = 2, 
-        max_cutback = 4,
-        guess_strategy = 'ZERO_ORDER',
-        solving_variable = 'quasi_fermi',
-        ext_initial_guess = None
-    )
-
-
-    # 3. Extract the final solver to plot the Heatmaps and spatial distribution
-    final_state_gate_bias = Gate_bias[-1]['state_data']
-
+    sweeper = DCSweep(adapter=adapter, solving_method='gummel_newton', physics_engine = physics_engine)
 
     Drain_bias = sweeper.run_sweep(
         contact_name="drain",
         v_start=0,    # Accumulation regime for P-type substrate.
-        v_stop=4,      # Strong inversion regime.
-        num_steps=60,     # Increase the number of steps for smoother convergence.
+        v_stop=0.8,      # Strong inversion regime.
+        num_steps=8,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,
         cutback_ratio = 2, 
         max_cutback = 8,
         guess_strategy = 'ZERO_ORDER',
         solving_variable = 'quasi_fermi',
-        ext_initial_guess = final_state_gate_bias
+        ext_initial_guess = None
     )
 
+    final_state_drain_bias = Drain_bias[-1]['state_data']
+
+
+    Gate_bias = sweeper.run_sweep(
+        contact_name="Gate",
+        v_start=0.0,    # Accumulation regime for P-type substrate.
+        v_stop=4,      # Strong inversion regime.
+        num_steps=40,     # Increase the number of steps for smoother convergence.
+        max_steps = 201,
+        cutback_config = True,
+        cutback_ratio = 2, 
+        max_cutback = 4,
+        guess_strategy = 'ZERO_ORDER',
+        solving_variable = 'quasi_fermi',
+        ext_initial_guess = final_state_drain_bias
+    )
+
+
+    # 3. Extract the final solver to plot the Heatmaps and spatial distribution
+    
+
+
     # 2. Extract I-V Data for plotting
-    voltages, currents = sweeper.extract_iv_data(Drain_bias, 'Drain')
+    voltages, currents = sweeper.extract_iv_data(Gate_bias, 'Drain')
     # 1. Get the exact directory where MOSFET.py is located
     script_dir = os.path.dirname(os.path.abspath(__file__))
 
@@ -190,8 +192,8 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     # 3. Save the CSV using the absolute path
-    csv_path = os.path.join(results_dir, "MOSFET_arora.csv")
-    pd.DataFrame({'Drain Voltage': voltages, 'Drain Current': currents}).to_csv(csv_path, index=False)
+    csv_path = os.path.join(results_dir, "MOSFET_ID_VG_VD0.8.csv")
+    pd.DataFrame({'Gate Voltage': voltages, 'Gate Current': currents}).to_csv(csv_path, index=False)
     # 3. Extract the final solver to plot the Heatmaps and spatial distribution
     final_state_drain_bias = Drain_bias[-1]['state_data']
     
@@ -212,7 +214,7 @@ if __name__ == "__main__":
     # Go up one directory level from Examples folder to reach project root.
 
     # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "baraa_tests/MOSFET_vsat_silvaco_precise.dat")
+    data_file = os.path.join(base_dir, "baraa_tests/MOSFET_ID_VG_VD0.8.dat")
 
     # 3. Pass the complete file path to the save function.
     save_simulation(

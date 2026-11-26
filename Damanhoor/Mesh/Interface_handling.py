@@ -39,9 +39,9 @@ class InterfaceHandler:
                     # Determine divisor for Physics (Degrade mobility if OXIDE is present)
                     categories = {MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] for reg in node.region_name.values()}
                     if 'OXIDE' in categories:
-                        phys_divisor = semi_cv_area
+                        phys_divisor = total_cv_area
                     else:
-                        phys_divisor = semi_cv_area
+                        phys_divisor = total_cv_area
                         
                     node.eff_nie = sum(node.nie[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
                     node.eff_tau_n = sum(node.tau_n[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
@@ -124,9 +124,9 @@ class InterfaceHandler:
                     
                     categories = {MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] for reg in edge.edge_material.values()}
                     if 'OXIDE' in categories:
-                        phys_divisor = semi_edge_cv
+                        phys_divisor = total_edge_cv
                     else:
-                        phys_divisor = semi_edge_cv
+                        phys_divisor = total_edge_cv
                         
                     edge.eff_mobility_n = sum(edge.edge_mobility_n[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
                     edge.eff_mobility_p = sum(edge.edge_mobility_p[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor

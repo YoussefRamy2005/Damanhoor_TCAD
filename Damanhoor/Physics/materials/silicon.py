@@ -1,7 +1,7 @@
 # materials/silicon.py
 
 # --- Basic Properties ---
-ni = 1.44e10       # cm^-3
+ni = 1.45e10       # cm^-3
 Eg_300 = 1.08      # eV  
 Eg_alpha = 4.73e-4 # eV/K
 Eg_beta = 636      # K 
