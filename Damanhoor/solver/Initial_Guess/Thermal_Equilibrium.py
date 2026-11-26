@@ -49,7 +49,7 @@ class ThermalEquilibrium:
             eps_B[state.Nx:]  = offdiag_y_b
 
             maindiag_F = -(eps_R + eps_L + eps_T + eps_B)
-            maindiag = maindiag_F - (self.q / VT) * (p + n) 
+            maindiag = maindiag_F - ( (self.q / VT) * (p + n) * state.semi_fvm_fraction )
 
 
             I_idx = np.concatenate([np.arange(state.N_unk), np.arange(state.N_unk-1), np.arange(1, state.N_unk), np.arange(state.N_unk-state.Nx), np.arange(state.Nx, state.N_unk)])
@@ -62,7 +62,7 @@ class ThermalEquilibrium:
             F_Matrix = coo_matrix((V_val_F, (I_idx, J_idx)), shape=(state.N_unk, state.N_unk)).tocsr()
 
             # Right Hand Side
-            F_column = self.q * (p - n + state.C_net) 
+            F_column = self.q * ( (p - n) * state.semi_fvm_fraction + state.C_net) 
             F = F_Matrix.dot(state.phi) + F_column
             
             J_poisson, F = self._apply_dirichlet(J_poisson, -F, state, 0.0) 
@@ -80,7 +80,7 @@ class ThermalEquilibrium:
             n = state.nie * np.exp(state.phi / VT)
             p = state.nie * np.exp(-state.phi / VT)
 
-            F_column = self.q * (p - n + state.C_net) 
+            F_column = self.q * ( (p - n) * state.semi_fvm_fraction + state.C_net) 
             F = F_Matrix.dot(state.phi) + F_column
 
             F = self._apply_dirichlet_residual(F, state, 0.0) 

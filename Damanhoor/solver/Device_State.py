@@ -42,6 +42,9 @@ class DeviceState:
         self.Dp_x = payload['physics']['Dp_x']
         self.Dp_y = payload['physics']['Dp_y']
 
+
+        self.semi_fvm_fraction = payload['interface_fractions']
+
         # Node Categorization (e.g., isolating the oxide)
         self.all_idx = np.arange(self.N_unk)
         self.oxide_idx = np.where(self.nie < 1e-10)[0]

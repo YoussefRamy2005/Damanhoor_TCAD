@@ -1,4 +1,5 @@
 from Mesh.mesh_gen import MaterialDB
+import numpy as np
 
 class InterfaceHandler:
     def __init__(self, mesh):
@@ -9,8 +10,14 @@ class InterfaceHandler:
         self._compute_effective_edges()
 
     def _compute_effective_nodes(self):
+
+        self.mesh.semi_fvm_fraction = []
+
         for node in self.mesh.nodes:
             total_cv_area = sum(node.sub_cv.values())
+
+            # Variable to track the fraction for the current node
+            current_semi_fvm_fraction = 1.0
 
             # 1. Effective Permittivity
             if isinstance(node.epsilon, dict):
@@ -30,6 +37,9 @@ class InterfaceHandler:
                 
                 if semi_keys and total_cv_area > 0.0:
                     semi_cv_area = sum(node.sub_cv[k] for k in semi_keys)
+
+                    # 2. Calculate the fraction for interface nodes
+                    current_semi_fvm_fraction = semi_cv_area / total_cv_area
                     
                     # Doping is ALWAYS divided by TOTAL Area for proper Poisson charge conservation
                     node.eff_N_D = sum(node.N_D[k] * node.sub_cv[k] for k in semi_keys) / total_cv_area
@@ -39,13 +49,13 @@ class InterfaceHandler:
                     # Determine divisor for Physics (Degrade mobility if OXIDE is present)
                     categories = {MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] for reg in node.region_name.values()}
                     if 'OXIDE' in categories:
-                        phys_divisor = semi_cv_area
+                        phys_divisor = total_cv_area
                     else:
-                        phys_divisor = semi_cv_area
+                        phys_divisor = total_cv_area
                         
-                    node.eff_nie = sum(node.nie[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
-                    node.eff_tau_n = sum(node.tau_n[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
-                    node.eff_tau_p = sum(node.tau_p[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
+                    node.eff_nie = sum(node.nie[k] * node.sub_cv[k] for k in semi_keys) / semi_cv_area
+                    node.eff_tau_n = sum(node.tau_n[k] / node.sub_cv[k] for k in semi_keys) * phys_divisor
+                    node.eff_tau_p = sum(node.tau_p[k] / node.sub_cv[k] for k in semi_keys) * phys_divisor
                     node.eff_mobility_n = sum(node.mobility_n[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
                     node.eff_mobility_p = sum(node.mobility_p[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
                     node.eff_Dn = sum(node.Dn[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
@@ -100,6 +110,11 @@ class InterfaceHandler:
             node.Dn = node.eff_Dn
             node.Dp = node.eff_Dp
 
+            # 4. Append the calculated fraction to the mesh array
+            self.mesh.semi_fvm_fraction.append(current_semi_fvm_fraction)
+
+        self.mesh.semi_fvm_fraction = np.array(self.mesh.semi_fvm_fraction)
+
     def _compute_effective_edges(self):
         for edge in self.mesh.edges:
             total_edge_cv = sum(edge.sub_cv.values())
@@ -124,9 +139,9 @@ class InterfaceHandler:
                     
                     categories = {MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] for reg in edge.edge_material.values()}
                     if 'OXIDE' in categories:
-                        phys_divisor = semi_edge_cv
+                        phys_divisor = total_edge_cv
                     else:
-                        phys_divisor = semi_edge_cv
+                        phys_divisor = total_edge_cv
                         
                     edge.eff_mobility_n = sum(edge.edge_mobility_n[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
                     edge.eff_mobility_p = sum(edge.edge_mobility_p[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
