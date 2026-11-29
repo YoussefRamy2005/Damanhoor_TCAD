@@ -125,7 +125,7 @@ import mplcursors  # Library responsible for point interaction
 
 
 
-log_plot = False
+log_plot = True
 
 def select_files(title):
     root = tk.Tk()
