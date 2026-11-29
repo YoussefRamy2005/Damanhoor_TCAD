@@ -50,7 +50,7 @@ class NewtonOrchestrator:
     # ==========================================
     # Main Solver Routines
     # ==========================================
-    def solve_newton_loop(self, max_iter=20, tol_phi=1e-5, tol_n_var=1e-4, tol_p_var=1e-4):
+    def solve_newton_loop(self, max_iter=20, tol_phi=1e-5, tol_n_var=1e-5, tol_p_var=1e-5):
         """Executes the Fully Coupled Drift-Diffusion Newton-Raphson loop."""
         constants.SimState.T = constants.SimState.T
         VT = constants.SimState.VT
@@ -126,17 +126,10 @@ class NewtonOrchestrator:
             if self.solving_variable == 'LINEAR':
                 n_new = n_curr + dx_var_n
                 p_new = p_curr + dx_var_p
-                # Error is the standard relative step size of the physical carriers
-                err_n = np.max(np.abs(dx_var_n) / np.maximum(n_curr, 4.5e13))
-                err_p = np.max(np.abs(dx_var_p) / np.maximum(p_curr, 4.5e13))
                 
             elif self.solving_variable == 'LOGARITHMIC':
                 n_new = n_curr * np.exp(dx_var_n)
                 p_new = p_curr * np.exp(dx_var_p)
-                # dx_var_n is literally Delta(ln n). Mathematically, d(ln n) = dn/n. 
-                # Therefore, the absolute error of the log variable IS the relative error!
-                err_n = np.max(np.abs(dx_var_n))
-                err_p = np.max(np.abs(dx_var_p))
                 
             elif self.solving_variable == 'QUASI_FERMI':
                 # dx_var_n and dx_var_p represent Delta phi_n and Delta phi_p in Volts
@@ -146,27 +139,26 @@ class NewtonOrchestrator:
                 n_new = n_curr * np.exp((dx_phi - dx_var_n) / VT)
                 p_new = p_curr * np.exp((dx_var_p - dx_phi) / VT)
                 
-                # Because Quasi-Fermi levels are potentials, we check their absolute step in Volts
-                err_n = np.max(np.abs(dx_var_n))
-                err_p = np.max(np.abs(dx_var_p))
-                
             elif self.solving_variable == 'SLOTBOOM':
                 # dx_var_n and dx_var_p represent the additive linear steps Delta Phi_n and Delta Phi_p
                 
                 # Direct update bypassing explicit Slotboom back-calculation
-                n_new = n_curr * np.exp(dx_phi / VT) + dx_var_n * np.exp(phi_new / VT)
-                p_new = p_curr * np.exp(-dx_phi / VT) + dx_var_p * np.exp(-phi_new / VT)
-                
-                # Slotboom variables span astronomical ranges (e.g., 1e-30 to 1e30). 
-                # Absolute error on the variable is meaningless here, so we revert to relative carrier error.
-                err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
-                err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
+                n_new = n_curr * np.exp(dx_phi / VT)  + self.state.nie * dx_var_n * np.exp(phi_new / VT)
+                p_new = p_curr * np.exp(-dx_phi / VT) + self.state.nie * dx_var_p * np.exp(-phi_new / VT)
+            
 
 
 
 
             err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
             err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
+
+
+            if newton == 5:
+                p_rel = np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13)
+                idx = np.argmax(p_rel)
+                print(f"Worst p node: idx={idx}, (ix={idx % self.state.Nx}, iy={idx // self.state.Nx}), "
+                    f"p={p_curr[idx]:.3e}, dphi={dx_phi[idx]:.3e}, dphip={dx_var_p[idx]:.3e}")
 
     
             # ... (Proceed with print statements and tolerance checks)
@@ -198,6 +190,9 @@ class NewtonOrchestrator:
             print(f"{newton:4d}      N  {log_phi:<7}  {log_n:<7}  {log_p:<7}")
 
 
+
+
+
         
             # 9. Check Convergence
             if err_phi < tol_phi and err_n < tol_n_var and err_p < tol_p_var:
@@ -207,15 +202,10 @@ class NewtonOrchestrator:
             if newton == max_iter:
                 self.iterations_lim_reached = True
 
-            # 10. Loop Finished! Commit the final converged arrays to the actual memory bank
-            self.state.phi = phi_curr
-            self.state.n = n_curr
-            self.state.p = p_curr
-
-        # # 10. Loop Finished! Commit the final converged arrays to the actual memory bank
-        # self.state.phi = phi_curr
-        # self.state.n = n_curr
-        # self.state.p = p_curr
+        # 10. Loop Finished! Commit the final converged arrays to the actual memory bank
+        self.state.phi = phi_curr
+        self.state.n = n_curr
+        self.state.p = p_curr
 
         # Final physics update for post-processing accuracy
         self.state_dependent_physics.update_all_state_dependent_models(

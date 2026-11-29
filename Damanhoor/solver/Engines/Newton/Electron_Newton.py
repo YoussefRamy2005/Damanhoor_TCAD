@@ -201,10 +201,11 @@ class ElectronNewton:
         if self.solving_variable in ['QUASI_FERMI', 'SLOTBOOM']:
             if self.solving_variable == 'QUASI_FERMI':
                 dn_dpsi = state.n / VT
-            else:
-                dn_dpsi = state.nie * np.exp(state.phi / VT) / VT
+                dp_dpsi = -state.p / VT
+            # else:
+            #     dn_dpsi = state.nie * np.exp(state.phi / VT) / VT
                 
-            dFn_dpsi_main += dFn_dn_main * dn_dpsi
+            dFn_dpsi_main += dFn_dn_main * dn_dpsi + dFn_dp_main * dp_dpsi
             dFn_dpsi_right += dFn_dn_right * np.roll(dn_dpsi, -1)
             dFn_dpsi_left += dFn_dn_left * np.roll(dn_dpsi, 1)
             dFn_dpsi_top += dFn_dn_top * np.roll(dn_dpsi, -state.Nx)
