@@ -107,11 +107,11 @@ class PoissonNewton:
                  dF_dpsi_bottom * np.roll(state.phi, state.Nx))
 
         # F_psi = Div(eps * grad(phi)) + q(p - n + C_net)
-        F_psi = F_div + self.q * (state.p - state.n + state.C_net)
+        F_psi = F_div + self.q * ( (state.p - state.n) * state.semi_fvm_fraction + state.C_net)
 
         # Base cross-derivatives (linear n, p)
-        dF_dn_main = -self.q * np.ones(N)
-        dF_dp_main =  self.q * np.ones(N)
+        dF_dn_main = -self.q * np.ones(N) * state.semi_fvm_fraction
+        dF_dp_main =  self.q * np.ones(N) * state.semi_fvm_fraction
 
         # ----------------------------------------------------
         # 3. Variable Strategy Chain Rules
@@ -122,7 +122,7 @@ class PoissonNewton:
         if self.solving_variable in ['QUASI_FERMI', 'SLOTBOOM']:
             # d(F_psi)/d(phi) += d(F_psi)/d(n) * d(n)/d(phi) + d(F_psi)/d(p) * d(p)/d(phi)
             # which simplifies to -q * (n/VT) + q * (-p/VT) = -(q/VT)*(n + p)
-            dF_dpsi_main -= (self.q / VT) * (state.n + state.p)
+            dF_dpsi_main -= (self.q / VT) * (state.n + state.p) * state.semi_fvm_fraction
 
         # Apply carrier parameter chain rules 
         if self.solving_variable == 'LOGARITHMIC':

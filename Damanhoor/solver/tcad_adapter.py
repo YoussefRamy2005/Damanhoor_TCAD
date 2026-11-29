@@ -45,8 +45,12 @@ class TCADDataAdapter:
         self.Dp_y =         np.zeros(self.N_unk-self.Nx)
         self.eps_x =        np.zeros(self.N_unk-1)
         self.eps_y =        np.zeros(self.N_unk-self.Nx)
-        
 
+
+        self.semi_fvm_fraction = mesher_obj.semi_fvm_fraction if hasattr(mesher_obj, 'semi_fvm_fraction') else [1.0] * self.N_unk
+        print(self.semi_fvm_fraction)
+        print(hasattr(mesher_obj, 'semi_fvm_fraction'))
+        
 
         # 4. Calculate the grid spacings (dx, dy) for the solver
         self.dx, self.dy = self._calculate_grid_spacing()
@@ -262,5 +266,6 @@ class TCADDataAdapter:
                 'eps_y':        self.eps_y
             },
             'contacts':         self.contacts,
-            'outer_boundaries': self.outer_boundaries
+            'outer_boundaries': self.outer_boundaries,
+            'interface_fractions': self.semi_fvm_fraction
         }

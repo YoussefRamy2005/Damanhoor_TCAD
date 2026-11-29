@@ -21,7 +21,7 @@ class SolverDirector:
 
         if self.method == 'GUMMEL':
             gummel_solver = GummelOrchestrator(state, self.physics_engine, self.solving_variable, self.adapter)
-            gummel_solver.solve_gummel_loop()
+            gummel_solver.solve_gummel_loop(max_iter=100)
             has_failed = gummel_solver.iterations_lim_reached
         
         elif self.method == 'NEWTON':
@@ -33,9 +33,11 @@ class SolverDirector:
             # Example implementation for future strategy
             gummel = GummelOrchestrator(state, self.physics_engine, self.solving_variable, self.adapter)
             gummel.solve_gummel_loop(max_iter=15)
-            newton = NewtonOrchestrator(state, self.physics_engine, self.solving_variable, self.adapter)
-            newton.solve_newton_loop()
-            has_failed = newton.iterations_lim_reached
+            if gummel.iterations_lim_reached:
+                has_failed = True
+                newton = NewtonOrchestrator(state, self.physics_engine, self.solving_variable, self.adapter)
+                newton.solve_newton_loop()
+                has_failed = newton.iterations_lim_reached
             
         else:
             raise ValueError(f"Unknown solving method: {self.method}")
