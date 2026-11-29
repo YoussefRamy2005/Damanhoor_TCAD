@@ -104,7 +104,14 @@ class NewtonOrchestrator:
             J_sys = coo_matrix((V_sys, (self.I_global, self.J_global)), shape=(3*N, 3*N)).tocsr()
             
             # 5. Solve the Linear System
-            dx = spsolve(J_sys, -F_sys)
+            # dx = spsolve(J_sys, -F_sys)
+
+            try:
+                dx = spsolve(J_sys, -F_sys)
+            except RuntimeError as e:
+                print(f"Newton failed: Jacobian factorization error: {e}")
+                self.iterations_lim_reached = True
+                break
             
             # 6. Extract Updates 
             dx_phi = dx[0::3]

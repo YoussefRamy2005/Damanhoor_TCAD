@@ -36,7 +36,8 @@ class ElectronNewton:
         
         # Valid connections for spatial slicing
         self.nodes_R = np.delete(np.arange(N - 1), self.horizontal_fix)
-        self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix + 1)
+        # self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix + 1) # da kan ghalat
+        self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix) 
         # CORRECTED:
         self.nodes_T = np.arange(N - state.Nx)   # Matches [:-state.Nx] slice
         self.nodes_B = np.arange(state.Nx, N)    # Matches [state.Nx:] slice
@@ -199,9 +200,9 @@ class ElectronNewton:
         # ========================================================
 
         if self.solving_variable in ['QUASI_FERMI', 'SLOTBOOM']:
-            if self.solving_variable == 'QUASI_FERMI':
-                dn_dpsi = state.n / VT
-                dp_dpsi = -state.p / VT
+            # if self.solving_variable == 'QUASI_FERMI':
+            dn_dpsi = state.n / VT
+            dp_dpsi = -state.p / VT
             # else:
             #     dn_dpsi = state.nie * np.exp(state.phi / VT) / VT
                 
