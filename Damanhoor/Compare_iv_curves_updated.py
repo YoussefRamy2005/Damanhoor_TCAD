@@ -4,12 +4,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 import tkinter as tk
 from tkinter import filedialog
-import mplcursors
+try:
+    mplcursors = __import__("mplcursors")
+except ImportError:
+    mplcursors = None
 
 
 # Set True to use a logarithmic current axis.
 # In logarithmic mode, zero-current points are omitted because log(0) is undefined.
-log_plot = False
+log_plot = True
 
 
 def select_files(title):
@@ -201,17 +204,20 @@ def plot_iv_comparison(file_paths):
     ax.grid(True, linestyle="--", alpha=0.7)
     if plotted_lines:
         ax.legend(fontsize=9)
-        cursor = mplcursors.cursor(plotted_lines, multiple=True)
+        if mplcursors is None:
+            print("Install mplcursors to enable interactive point annotations.")
+        else:
+            cursor = mplcursors.cursor(plotted_lines, multiple=True)
 
-        @cursor.connect("add")
-        def on_add(selection):
-            # The plotted y-coordinate is the actual current, including in log mode.
-            selection.annotation.set_text(
-                f"{selection.artist.get_label()}\n"
-                f"V_D: {selection.target[0]:.4g} V\n"
-                f"|I_D|: {selection.target[1]:.4e} A/um"
-            )
-            selection.annotation.get_bbox_patch().set(fc="white", alpha=0.9)
+            @cursor.connect("add")
+            def on_add(selection):
+                # The plotted y-coordinate is the actual current, including in log mode.
+                selection.annotation.set_text(
+                    f"{selection.artist.get_label()}\n"
+                    f"V_D: {selection.target[0]:.4g} V\n"
+                    f"|I_D|: {selection.target[1]:.4e} A/um"
+                )
+                selection.annotation.get_bbox_patch().set(fc="white", alpha=0.9)
     else:
         print("No valid curves were found.")
 

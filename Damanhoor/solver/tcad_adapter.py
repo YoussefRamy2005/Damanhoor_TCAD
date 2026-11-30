@@ -70,6 +70,22 @@ class TCADDataAdapter:
         # self.outer_boundaries = [(node_id, boundary_edge (Right, Left, Top, Bottom))]
         self.outer_boundaries = self._get_outer_interface_nodes()
 
+    def refresh_physics(self):
+        """Re-maps node and edge physical properties after a physics or temperature update."""
+        if hasattr(self.mesher_obj, 'semi_fvm_fraction'):
+            self.semi_fvm_fraction = self.mesher_obj.semi_fvm_fraction
+        self._map_nodes_to_vectors()
+        self._edge_diffusibility_epsilon_handling()
+
+    def reset_contacts(self, default_voltages=None):
+        """Resets all contact voltages to 0.0 V, or to provided per-contact defaults."""
+        defaults = {name.upper(): float(v) for name, v in (default_voltages or {}).items()}
+        unknown = [name for name in defaults if name not in self.contacts]
+        if unknown:
+            raise ValueError(f"Unknown contact(s) in default_voltages: {unknown}")
+        for name, info in self.contacts.items():
+            info['voltage'] = defaults.get(name, 0.0)
+
 
     def _calculate_grid_spacing(self):
         """
