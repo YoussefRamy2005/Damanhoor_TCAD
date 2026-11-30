@@ -21,7 +21,7 @@ class SolverDirector:
 
         if self.method == 'GUMMEL':
             gummel_solver = GummelOrchestrator(state, self.physics_engine, self.solving_variable, self.adapter)
-            gummel_solver.solve_gummel_loop(max_iter=100)
+            gummel_solver.solve_gummel_loop(max_iter=1000)
             has_failed = gummel_solver.iterations_lim_reached
         
         elif self.method == 'NEWTON':

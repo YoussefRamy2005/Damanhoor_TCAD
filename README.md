@@ -24,3 +24,7 @@ the property assigner will need to call the physical equations at each temp step
 Sn_surface = Sp_surface = 1.0e3 is just an example it's a user input (silvaco defualt is 0)
 C_direct = 1.0e-14 is just an example it's a user input (silvaco defualt is 0)
 Generation constats needs to be reviewed
+
+
+## ٍSolver 
+Direct recob is in Gummel and isn't in Newton (Ai observation needs recheck)
