@@ -212,10 +212,10 @@ class NewtonOrchestrator:
             self.state.n = n_curr
             self.state.p = p_curr
 
-        # # 10. Loop Finished! Commit the final converged arrays to the actual memory bank
-        # self.state.phi = phi_curr
-        # self.state.n = n_curr
-        # self.state.p = p_curr
+        # 10. Loop Finished! Commit the final converged arrays to the actual memory bank
+        self.state.phi = phi_curr
+        self.state.n = n_curr
+        self.state.p = p_curr
 
         # Final physics update for post-processing accuracy
         self.state_dependent_physics.update_all_state_dependent_models(

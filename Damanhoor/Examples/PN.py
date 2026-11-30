@@ -117,7 +117,7 @@ if __name__ == "__main__":
     Anode_bias = sweeper.run_sweep(
         contact_name="Anode",
         v_start=0,    # Accumulation regime for P-type substrate.
-        v_stop=-20,      # Strong inversion regime.
+        v_stop=1,      # Strong inversion regime.
         num_steps=200,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,  

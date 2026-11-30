@@ -93,11 +93,11 @@ class TCADDataAdapter:
             cv_x[idx] = node.cv_dx * 1e-4
             cv_y[idx] = node.cv_dy * 1e-4
 
-            if ( (idx % self.Nx == 0)  or ((idx+1) % self.Nx == 0) ):
-                cv_x[idx] *= 2
+            # if ( (idx % self.Nx == 0)  or ((idx+1) % self.Nx == 0) ):
+            #     cv_x[idx] *= 2
 
-            if ( (idx < self.Nx)  or  (idx >= self.N_unk - self.Nx) ):
-                cv_y[idx] *= 2
+            # if ( (idx < self.Nx)  or  (idx >= self.N_unk - self.Nx) ):
+            #     cv_y[idx] *= 2
 
         return cv_x, cv_y
             

@@ -53,7 +53,7 @@ class PoissonEngine:
             eps_B[state.Nx:]  = offdiag_y_b
 
             maindiag_F = -(eps_R + eps_L + eps_T + eps_B)
-            maindiag = maindiag_F - (self.q / VT) * (p_curr + n_curr)
+            maindiag = maindiag_F - (self.q / VT) * (p_curr + n_curr) * state.semi_fvm_fraction
 
             I_idx = np.concatenate([np.arange(state.N_unk), np.arange(state.N_unk-1), np.arange(1, state.N_unk), np.arange(state.N_unk-state.Nx), np.arange(state.Nx, state.N_unk)])
             J_idx = np.concatenate([np.arange(state.N_unk), np.arange(1, state.N_unk), np.arange(state.N_unk-1), np.arange(state.Nx, state.N_unk), np.arange(state.N_unk-state.Nx)])
@@ -64,7 +64,7 @@ class PoissonEngine:
             V_val_F = np.concatenate([maindiag_F, offdiag_x_r, offdiag_x_l, offdiag_y_t, offdiag_y_b])
             F_Matrix = coo_matrix((V_val_F, (I_idx, J_idx)), shape=(state.N_unk, state.N_unk)).tocsr()
 
-            F_column = self.q * (p_curr - n_curr + state.C_net)
+            F_column = self.q * ((p_curr - n_curr)*state.semi_fvm_fraction + state.C_net)
             F = F_Matrix.dot(phi_curr) + F_column
             
             J_poisson, F = self._apply_dirichlet(J_poisson, F, state, 0.0)

@@ -45,12 +45,12 @@ def plot_iv_comparison(file_paths):
                             v_data.append(float(parts[4]))  
                             i_data.append(float(parts[6]))  
                 v_data = np.array(v_data)
-                i_data = np.abs(np.array(i_data))
+                i_data = np.log10(np.abs(np.array(i_data)))
                 marker_style = '--' 
             else:
                 df = pd.read_csv(file_path)
                 v_data = df.iloc[:, 0].values
-                i_data = np.abs(df.iloc[:, 1].values)
+                i_data = np.log10(np.abs(df.iloc[:, 1].values))
                 marker_style = '-o' 
 
             # Plot the curve and store it in the line variable
@@ -60,7 +60,7 @@ def plot_iv_comparison(file_paths):
         except Exception as e:
             print(f"Error reading {filename}: {e}")
 
-    plt.xlabel('Drain Voltage (V)', fontsize=12, fontweight='bold')
+    plt.xlabel('Gate Voltage (V)', fontsize=12, fontweight='bold')
     plt.ylabel('Drain Current (A/um)', fontsize=12, fontweight='bold')
     plt.title('Multi-Device I-V Curve Comparison (Click on points!)', fontsize=14)
     plt.legend(fontsize=10)
