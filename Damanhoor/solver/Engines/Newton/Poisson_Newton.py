@@ -30,7 +30,8 @@ class PoissonNewton:
         self.horizontal_fix = np.arange(state.Nx - 1, N - state.Nx, state.Nx)
         
         self.nodes_R = np.delete(np.arange(N - 1), self.horizontal_fix)
-        self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix + 1)
+        # self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix + 1) # da kan ghalat
+        self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix)
         self.nodes_T = np.arange(N - state.Nx)   
         self.nodes_B = np.arange(state.Nx, N)    
 

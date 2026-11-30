@@ -22,6 +22,7 @@ from carriers_1D import plot_carriers_1d
 from currents_1D import plot_currents_1d
 from currents_3D import plot_currents_3d
 from iv_curve import plot_iv_curve
+from solver.Post_Processor import PostProcessor
 
 
 def run_post_processing():
@@ -109,28 +110,30 @@ def run_post_processing():
         mesher,
         final_state.n,
         final_state.p,
-        cut_axis='y',
-        cut_pos=0.02
+        cut_axis='x',
+        cut_pos=0.5
     )
 
+
     # [5] Plot the 1D and 3D current densities.
-    # Make sure the required current data is available in the saved file.
+    # Compute current data from final_state if not present in the saved file.
     final_current_data = data.get('final_current_data')
+    if final_current_data is None:
+        final_current_data = PostProcessor().calculate_currents(final_state)
 
-    if final_current_data:
-        plot_currents_1d(
-            mesher,
-            final_current_data,
-            cut_axis='y',
-            cut_pos=0.5,
-        )
+    plot_currents_1d(
+        mesher,
+        final_current_data,
+        cut_axis='y',
+        cut_pos=0.02,
+    )
 
-        plot_currents_3d(
-            mesher,
-            final_current_data,
-            direction='y',
-            log_scale=False
-        )
+    plot_currents_3d(
+        mesher,
+        final_current_data,
+        direction='x',
+        log_scale=False
+    )
         
 
     # [6] Plot the I-V characteristic.
@@ -138,7 +141,7 @@ def run_post_processing():
         voltages,
         currents,
         title='MOSFET_simulation.dat',
-        log_scale=True
+        log_scale=False
     )
 
     # ==========================================

@@ -9,14 +9,14 @@ def interpolate_edges_to_nodes_x(edge_vals, N_unk, Nx):
     node_vals = np.zeros(N_unk)
     
     # Interpolate interior nodes between the 2 adjacent edges
-    node_vals[1:-1] = (edge_vals[:-1] + edge_vals[1:]) / 2.0
+    node_vals[1:-1] = (edge_vals[:-1] + edge_vals[1:]) / 2.0  #edit it to make it weighted
 
     left_boundary_nodes = np.arange(0, N_unk - Nx + 1, Nx)
     right_boundary_nodes = np.arange(Nx - 1, N_unk, Nx)
     
     # Extrapolate/copy for boundary nodes
-    node_vals[left_boundary_nodes] = edge_vals[left_boundary_nodes]
-    node_vals[right_boundary_nodes] = edge_vals[right_boundary_nodes - 1]
+    node_vals[left_boundary_nodes] = edge_vals[left_boundary_nodes] / 2
+    node_vals[right_boundary_nodes] = edge_vals[right_boundary_nodes - 1] / 2
     
     return node_vals
 
@@ -27,14 +27,14 @@ def interpolate_edges_to_nodes_y(edge_vals, N_unk, Nx):
     node_vals = np.zeros(N_unk)
     
     # Interpolate interior nodes between the 2 adjacent edges
-    node_vals[Nx:-Nx] = (edge_vals[Nx:] + edge_vals[:-Nx]) / 2.0
+    node_vals[Nx:-Nx] = (edge_vals[Nx:] + edge_vals[:-Nx]) / 2.0 #make it weighted
 
     bottom_boundary_nodes = np.arange(0, Nx)
     top_boundary_nodes = np.arange(N_unk - Nx, N_unk)
     
     # Extrapolate/copy for boundary nodes
-    node_vals[bottom_boundary_nodes] = edge_vals[bottom_boundary_nodes]/2
-    node_vals[top_boundary_nodes] = edge_vals[top_boundary_nodes - Nx]/2
+    node_vals[bottom_boundary_nodes] = edge_vals[bottom_boundary_nodes] / 2
+    node_vals[top_boundary_nodes] = edge_vals[top_boundary_nodes - Nx] / 2
     
     return node_vals
 
@@ -73,10 +73,10 @@ def calculate_impact_ionization(n, p, E_edge_x, E_edge_y, Jn_edge_x, Jn_edge_y, 
     E_mag_y = np.maximum(np.abs(E_node_y), 1e-10)
 
 #Ionization coefficients
-    alpha_n_x = An * np.exp((-Bn / E_mag_x)**beta_n)
-    alpha_n_y = An * np.exp((-Bn / E_mag_y)**beta_n)
-    alpha_p_x = Ap * np.exp((-Bp / E_mag_x)**beta_p)
-    alpha_p_y = Ap * np.exp((-Bp / E_mag_y)**beta_p)
+    alpha_n_x = An * np.exp(-(Bn / E_mag_x)**beta_n)
+    alpha_n_y = An * np.exp(-(Bn / E_mag_y)**beta_n)
+    alpha_p_x = Ap * np.exp(-(Bp / E_mag_x)**beta_p)
+    alpha_p_y = Ap * np.exp(-(Bp / E_mag_y)**beta_p)
 
 #Generation Rate: G = (alpha_n * |J_n| + alpha_p * |J_p|) / q
     G_i = (alpha_n_x * np.abs(Jn_node_x) + alpha_p_x * np.abs(Jp_node_x))

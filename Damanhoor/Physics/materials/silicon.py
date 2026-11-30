@@ -53,6 +53,7 @@ arora_p = {
     'N_crit': 2.67e17     # NCRITP.ARORA (cm^-3)
 }
 
+
 # --- Bandgap Narrowing (BGN) Constants ---
 SLOOTBOOM = {
     'BGN_E' : 9.0e-3,  # eV

@@ -21,6 +21,7 @@ def calculate_node_Low_Field_mobility(total_impurity, mu0=None, carrier_type='n'
     mu = mu1_T + mu2_T / (1.0 + (abs(total_impurity) / N_crit_T))
     return mu
 
+
 def calculate_node_diffusion_coefficient(mu_node):
     """
     Calculate the diffusion coefficient for a given mobility using the Einstein relation.

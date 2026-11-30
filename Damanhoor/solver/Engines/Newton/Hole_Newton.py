@@ -28,7 +28,8 @@ class HoleNewton:
         self.nodes = np.arange(N)
         self.horizontal_fix = np.arange(state.Nx - 1, N - state.Nx, state.Nx)
         self.nodes_R = np.delete(np.arange(N - 1), self.horizontal_fix)
-        self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix + 1)
+        # self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix + 1) # da kan ghalat
+        self.nodes_L = np.delete(np.arange(1, N), self.horizontal_fix) 
         self.nodes_T = np.arange(N - state.Nx)   
         self.nodes_B = np.arange(state.Nx, N)    
 
@@ -162,12 +163,13 @@ class HoleNewton:
 
         # 7. Variable Strategy Transformation (Chain Rule)
         if self.solving_variable in ['QUASI_FERMI', 'SLOTBOOM']:
-            if self.solving_variable == 'QUASI_FERMI':
-                dp_dpsi = -state.p / VT
-            else:
-                dp_dpsi = -state.nie * np.exp(-state.phi / VT) / VT
+            # if self.solving_variable == 'QUASI_FERMI':
+            dp_dpsi = -state.p / VT
+            dn_dpsi = state.n / VT
+            # else:
+            #     dp_dpsi = -state.nie * np.exp(-state.phi / VT) / VT
                 
-            dFp_dpsi_main += dFp_dp_main * dp_dpsi
+            dFp_dpsi_main += dFp_dp_main * dp_dpsi + dFp_dn_main * dn_dpsi
             dFp_dpsi_right += dFp_dp_right * np.roll(dp_dpsi, -1)
             dFp_dpsi_left += dFp_dp_left * np.roll(dp_dpsi, 1)
             dFp_dpsi_top += dFp_dp_top * np.roll(dp_dpsi, -state.Nx)

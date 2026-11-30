@@ -64,7 +64,7 @@ class PoissonEngine:
             V_val_F = np.concatenate([maindiag_F, offdiag_x_r, offdiag_x_l, offdiag_y_t, offdiag_y_b])
             F_Matrix = coo_matrix((V_val_F, (I_idx, J_idx)), shape=(state.N_unk, state.N_unk)).tocsr()
 
-            F_column = self.q * ((p_curr - n_curr)*state.semi_fvm_fraction + state.C_net)
+            F_column = self.q * ((p_curr - n_curr) * state.semi_fvm_fraction + state.C_net)
             F = F_Matrix.dot(phi_curr) + F_column
             
             J_poisson, F = self._apply_dirichlet(J_poisson, F, state, 0.0)
@@ -84,7 +84,7 @@ class PoissonEngine:
             p_curr = np.maximum(p_curr * np.exp(-dphi / constants.SimState.VT), 1e-60)
 
 
-            Residual_column = self.q * (p_curr - n_curr + state.C_net)
+            Residual_column = self.q * ((p_curr - n_curr)*state.semi_fvm_fraction + state.C_net)
             Residual = F_Matrix.dot(phi_curr) + Residual_column
             Residual = self._apply_dirichlet_residual(Residual, state, RHS=0.0)
 
@@ -92,7 +92,7 @@ class PoissonEngine:
 
 
 
-            err_phi = np.max(np.abs(dphi))
+            # err_phi = np.max(np.abs(dphi))
 
 
 
@@ -121,7 +121,7 @@ class PoissonEngine:
                 break
         
         # Return the error so the Gummel orchestrator knows if it converged
-        return phi_new, n_curr, p_curr, err_phi
+        return phi_curr, n_curr, p_curr, err_phi
 
 
 

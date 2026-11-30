@@ -50,6 +50,7 @@ class TCADDataAdapter:
         self.semi_fvm_fraction = mesher_obj.semi_fvm_fraction if hasattr(mesher_obj, 'semi_fvm_fraction') else [1.0] * self.N_unk
         print(self.semi_fvm_fraction)
         print(hasattr(mesher_obj, 'semi_fvm_fraction'))
+        # self.semi_fvm_fravtion = [1.0] * self.N_unk
         
 
         # 4. Calculate the grid spacings (dx, dy) for the solver
