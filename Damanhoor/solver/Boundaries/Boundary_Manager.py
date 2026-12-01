@@ -75,3 +75,6 @@ class BoundaryManager:
                 state.phi[idx] = self.phi_bnd[idx] + v_bias
                 state.n[idx]   = self.n_bnd[idx]
                 state.p[idx]   = self.p_bnd[idx]
+                # Energy balance contacts: Tn = Tp = TL (ATLAS Eq. 3-212)
+                state.Tn[idx]  = constants.SimState.T
+                state.Tp[idx]  = constants.SimState.T

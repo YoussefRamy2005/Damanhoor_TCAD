@@ -57,6 +57,12 @@ class DeviceState:
         self.n = 1e-60 * np.ones(self.N_unk)
         self.p = 1e-60 * np.ones(self.N_unk)
 
+        # Carrier temperatures (hydrodynamic / energy balance model).
+        # Initialised to the lattice temperature; drift-diffusion runs never change them.
+        self.Tn = constants.SimState.T * np.ones(self.N_unk)
+        self.Tp = constants.SimState.T * np.ones(self.N_unk)
+        self.hd_assembler = None
+
         # ==========================================
         # 4. Boundary Condition Maps
         # ==========================================
@@ -75,8 +81,16 @@ class DeviceState:
             self.phi = np.copy(guess_data['psi'])
             self.n   = np.copy(guess_data['n'])
             self.p   = np.copy(guess_data['p'])
+            if guess_data.get('Tn') is not None:
+                self.Tn = np.copy(guess_data['Tn'])
+            if guess_data.get('Tp') is not None:
+                self.Tp = np.copy(guess_data['Tp'])
         else:
             # Handles an entire DeviceState object passed directly from NPN.py
             self.phi = np.copy(guess_data.phi)
             self.n   = np.copy(guess_data.n)
             self.p   = np.copy(guess_data.p)
+            if getattr(guess_data, 'Tn', None) is not None:
+                self.Tn = np.copy(guess_data.Tn)
+            if getattr(guess_data, 'Tp', None) is not None:
+                self.Tp = np.copy(guess_data.Tp)

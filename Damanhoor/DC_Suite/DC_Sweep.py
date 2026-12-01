@@ -6,8 +6,10 @@ from solver.Engines.Solver_Director import SolverDirector
 from solver.Post_Processor import PostProcessor
 
 class DCSweep:
-    def __init__(self, adapter, solving_method, physics_engine):
+    def __init__(self, adapter, solving_method, physics_engine, hd_gummel_decoupling='MEINERZHAGEN'):
         self.adapter = adapter
+        # Block strategy of the hydrodynamic Gummel solver ('MEINERZHAGEN' or 'DECOUPLED')
+        self.hd_gummel_decoupling = hd_gummel_decoupling
         self.solving_method = solving_method.upper()
         self.physics_engine = physics_engine
         
@@ -23,7 +25,8 @@ class DCSweep:
 
         # 1. Instantiate the Global Managers
         guess_manager = GuessManager(guess_strategy, self.physics_engine)
-        solver_director = SolverDirector(self.solving_method, self.physics_engine, solving_variable, self.adapter)
+        solver_director = SolverDirector(self.solving_method, self.physics_engine, solving_variable, self.adapter,
+                                         hd_gummel_decoupling=self.hd_gummel_decoupling)
 
 
         voltages = list(np.linspace(v_start, v_stop, num_steps + 1))
@@ -99,7 +102,9 @@ class DCSweep:
             guess_manager.update_history(current_voltage, {
                 'psi': np.copy(current_state.phi),
                 'n': np.copy(current_state.n),
-                'p': np.copy(current_state.p)
+                'p': np.copy(current_state.p),
+                'Tn': np.copy(current_state.Tn),
+                'Tp': np.copy(current_state.Tp)
             })
 
             idx += 1

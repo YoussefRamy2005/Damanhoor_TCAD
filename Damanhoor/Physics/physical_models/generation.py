@@ -94,3 +94,39 @@ def calculate_impact_ionization(n, p, E_edge_x, E_edge_y, Jn_edge_x, Jn_edge_y, 
 def calculate_impact_ionization_newton(E_edge, Jn_edge, Jp_edge):
     """Calculates Impact Ionization rate and its derivatives for a Newton solver."""
     return 
+
+def calculate_impact_ionization_carrier_temperature(Tn, Tp, Jn_mag, Jp_mag, E_mag,
+                                                    use_Tn=True, use_Tp=True):
+    """
+    Impact ionization for the hydrodynamic / energy balance solver.
+
+    Carriers with a solved temperature use the Toyabe model (ATLAS 3-486..3-491):
+        alpha = A * exp(-B / E_eff),   E_eff = 3/2 k_B T_c / (q LREL)
+    Carriers without a temperature equation fall back to the local field model
+    (Chynoweth parameters of silicon.py) evaluated with the nodal |E|.
+
+    Jn_mag, Jp_mag : nodal current density magnitudes (A/cm^2)
+    E_mag          : nodal electric field magnitude (V/cm)
+    Returns (G_n, G_p) in cm^-3 s^-1, the generation initiated by electrons and
+    by holes respectively. Total generation is G_n + G_p.
+    """
+    from Physics.physical_models.mobility import calculate_effective_field_from_temperature
+    q = constants.q
+    t = silicon.toyabe
+    E_loc = np.maximum(E_mag, 1e-10)
+
+    if use_Tn:
+        E_eff_n = np.maximum(calculate_effective_field_from_temperature(Tn, 'n', t['LREL_EL']), 1e-10)
+        alpha_n = t['AN'] * np.exp(-t['BN'] / E_eff_n)
+    else:
+        alpha_n = silicon.An_ii * np.exp(-(silicon.Bn_ii / E_loc) ** silicon.beta_n_ii)
+
+    if use_Tp:
+        E_eff_p = np.maximum(calculate_effective_field_from_temperature(Tp, 'p', t['LREL_HO']), 1e-10)
+        alpha_p = t['AP'] * np.exp(-t['BP'] / E_eff_p)
+    else:
+        alpha_p = silicon.Ap_ii * np.exp(-(silicon.Bp_ii / E_loc) ** silicon.beta_p_ii)
+
+    G_n = alpha_n * np.abs(Jn_mag) / q
+    G_p = alpha_p * np.abs(Jp_mag) / q
+    return G_n, G_p

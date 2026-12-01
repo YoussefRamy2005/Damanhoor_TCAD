@@ -28,3 +28,5 @@ Generation constats needs to be reviewed
 
 ## ٍSolver 
 Direct recob is in Gummel and isn't in Newton (Ai observation needs recheck)
+## Hydrodynamic / Energy Balance solver
+Set `hydrodynamic_electrons=True` (and/or `hydrodynamic_holes=True`) in `PhysicsConfig`. Then `'gummel'`, `'newton'` and `'gummel_newton'` solve the ATLAS energy balance model (HCTE). See `Damanhoor/docs/Hydrodynamic_Solver.md` and `Damanhoor/Examples/MOSFET_HYDRODYNAMIC.py`. Tests: `python Damanhoor/test/test_hydrodynamic.py`.
