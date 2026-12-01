@@ -16,7 +16,7 @@ BGN effect on electric field (ATALAS manual page 115 eq(3-47 and 3-48))
 ## field mobility 
 Canali modification will be used when we solve the hydrodynamic (page 221 in ATLAS high field mobility) 
 look at the driving force (electric field calculations page 221)
-field mobility FVM 
+field mobility FVM (## DONE)
 
 
 ### DONE
@@ -33,11 +33,12 @@ Generation constats needs to be reviewed
 Direct recob is in Gummel and isn't in Newton (Ai observation needs recheck)
 
 # To be added 
+
 ## Fermi statstics 
 
-## Schottky
+## Schottky 
  
 ## Impact inoization 
 
-## Guassian Doping 
+## Guassian Doping (DONE)
 
