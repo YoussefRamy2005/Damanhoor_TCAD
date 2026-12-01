@@ -1,5 +1,5 @@
 from Mesh.mesh_gen import MaterialDB
-from Mesh.mesh_helper import calculate_gaussian_params
+from Mesh.mesh_helper import calculate_gaussian_params, get_doping_at
 
 class PhysicsManager:
 
@@ -37,19 +37,37 @@ class PhysicsManager:
         if profile_type not in ['UNIFORM', 'GAUSS', 'GAUSSIAN']:
             raise ValueError(f"⚠️ Warning: Profile type '{profile_type}' is not supported. Use 'UNIFORM', 'GAUSS', or 'GAUSSIAN'.")
 
-        # 1. Geometry Handlings & Silvaco Defaults
-        if x_min is None: x_min = min(self.x_lines) 
-        if x_max is None: x_max = max(self.x_lines) 
+        dir_upper = direction.upper()
+        if dir_upper not in ['X', 'Y']:
+            raise ValueError("Direction must be 'X' or 'Y'")
 
-        # For Gaussian profiles, the y is set to 0.0 to ensure the profile is defined correctly.
-        if y_min is None: y_min = 0.0
-        if y_max is None: y_max = 0.0 if profile_type in ['GAUSS', 'GAUSSIAN'] else (max(self.y_lines))
+        is_gaussian = profile_type in ['GAUSS', 'GAUSSIAN']
+
+        # 1. Geometry Handlings & Silvaco Defaults
+        if dir_upper == 'Y':
+            if x_min is None: x_min = min(self.x_lines)
+            if x_max is None: x_max = max(self.x_lines)
+            if y_min is None: y_min = 0.0
+            if y_max is None: y_max = 0.0 if is_gaussian else max(self.y_lines)
+        else:
+            if y_min is None: y_min = min(self.y_lines)
+            if y_max is None: y_max = max(self.y_lines)
+            if x_min is None: x_min = 0.0
+            if x_max is None: x_max = 0.0 if is_gaussian else max(self.x_lines)
 
         # 2. Delegate Calculations
         x_char, y_char = 0.0, 0.0
-        if profile_type in ['GAUSS', 'GAUSSIAN']:
+        if is_gaussian:
+            if junc is not None and bulk_conc is None:
+                x_test = 0.5 * (x_min + x_max) if dir_upper == 'Y' else junc
+                y_test = junc if dir_upper == 'Y' else 0.5 * (y_min + y_max)
+                nd_bg, na_bg = get_doping_at(x_test, y_test, self.doping_regions)
+                bulk_conc = na_bg if doping_type.upper()[0] == 'N' else nd_bg
+
+            box_min = y_min if dir_upper == 'Y' else x_min
+            box_max = y_max if dir_upper == 'Y' else x_max
             x_char, y_char = calculate_gaussian_params(
-                peak_conc, bulk_conc, char, junc, ratio_lat, direction
+                peak_conc, bulk_conc, char, junc, ratio_lat, dir_upper, box_min, box_max
             )
 
         # 3. Store Geometry and Profile Data
