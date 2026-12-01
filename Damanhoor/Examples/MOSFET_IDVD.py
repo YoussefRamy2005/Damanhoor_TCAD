@@ -113,7 +113,7 @@ if __name__ == "__main__":
     # 4. Add Contacts (4-Terminal Device)
     # =========================================================
     mesher.add_contact("Source", x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.0, type='ohmic')
-    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='ohmic')
+    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='ohmic')  # Schottky contact with a barrier height of 0.7 eV
     mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')
     mesher.add_contact("Bulk", x_min=0.0, x_max=5.0, y_min=1.5, y_max=1.5, type='ohmic')
 
@@ -205,7 +205,7 @@ if __name__ == "__main__":
     index = -1
     V_last = 0
     final_state_gate_bias = []
-    for VG in [2]:
+    for VG in [2.1472-0.1472]:
         index += 1
         Gate_bias = sweeper.run_sweep(
             contact_name="gate",
@@ -229,7 +229,7 @@ if __name__ == "__main__":
 
     all_iv_dfs = []
     index = 0
-    for VG in [2]:
+    for VG in [2.1472-0.1472]:
 
         sweeper.adapter.contacts['GATE']['voltage'] = VG
 
@@ -288,7 +288,7 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat(all_iv_dfs, ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_batata.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_batata_doping_bnd_nodes_300_10^10_schottky_ohmic_test.csv")
     combined_df.to_csv(csv_path, index=False)
 
 

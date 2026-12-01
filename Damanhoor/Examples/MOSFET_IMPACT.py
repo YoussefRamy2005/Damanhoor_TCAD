@@ -26,28 +26,28 @@ if __name__ == "__main__":
 
     #Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
-        doping_dependent_mobility =  True,
-        field_dependent_mobility = True,
+        doping_dependent_mobility =  False,
+        field_dependent_mobility = False,
         
         # Recombination Models
-        srh_recombination = True,
-        con_srh_recombination = True,
+        srh_recombination = False,
+        con_srh_recombination = False,
         auger_recombination = False,
         direct_recombination = False,
         surface_recombination = False,
 
         # Generation Models
-        linear_impact_ionization = True,
+        linear_impact_ionization = False,
         
         # Bandgap Temperature Dependence
-        Eg_universal_model_temperature_dependence = True, 
+        Eg_universal_model_temperature_dependence = False, 
         Eg_Passler_model_temperature_dependence = False, 
 
         # Density of States Temperature Dependence
-        DOS_temperature_dependence = True,
+        DOS_temperature_dependence = False,
         
         # Bandgap Narrowing Models
-        bgn_KLAASSEN = True,
+        bgn_KLAASSEN = False,
         bgn_SLOOTBOOM = False,
     )
 
@@ -102,7 +102,6 @@ if __name__ == "__main__":
     # 3. Add Doping Profiles (N-Channel)
     # =========================================================
     # P-Type Substrate (Body)
-    mesher.add_doping_region(doping_type = 'P', conc = 1e15, profile='UNIFORM', x_min=0.0, x_max=5.0, y_min=0.0, y_max=1.5)
     mesher.add_doping_region(doping_type = 'P', conc = 1e15, profile='UNIFORM', x_min=0.0, x_max=5.0, y_min=0.0, y_max=1.5)
     
     # Source: N+ heavily doped, top-left surface
@@ -167,7 +166,7 @@ if __name__ == "__main__":
     Gate_bias = sweeper.run_sweep(
         contact_name="Gate",
         v_start=0,    # Accumulation regime for P-type substrate.
-        v_stop=6,      # Strong inversion regime.
+        v_stop=3,      # Strong inversion regime.
         num_steps=60,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,

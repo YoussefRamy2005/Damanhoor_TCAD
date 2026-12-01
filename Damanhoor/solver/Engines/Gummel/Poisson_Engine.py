@@ -17,10 +17,11 @@ class PoissonEngine:
     def _apply_dirichlet(self, J, F, state, RHS=0.0):
         """Applies Dirichlet boundary conditions for the Poisson matrix."""
         J_lil = J.tolil()
-        for idx in state.bnd_nodes:
-            J_lil.rows[idx] = [idx]
-            J_lil.data[idx] = [1.0]
-            F[idx] = RHS
+        for nodes in (state.ohmic_nodes, state.schottky_contact_nodes):
+            for idx in nodes:
+                J_lil.rows[idx] = [idx]
+                J_lil.data[idx] = [1.0]
+            F[nodes] = RHS
         return J_lil.tocsr(), F
 
 
@@ -127,6 +128,6 @@ class PoissonEngine:
 
     def _apply_dirichlet_residual(self, F, state, RHS=0.0):
         """Applies Dirichlet boundary conditions for the Residual Column."""
-        for idx in state.bnd_nodes:
-            F[idx] = RHS
+        F[state.ohmic_nodes] = RHS
+        F[state.schottky_contact_nodes] = RHS
         return  F

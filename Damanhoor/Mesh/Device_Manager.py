@@ -1,5 +1,5 @@
 from Mesh.mesh_gen import MaterialDB
-from Mesh.mesh_helper import calculate_gaussian_params
+from Mesh.mesh_helper import calculate_gaussian_params, validate_surface_velocity
 
 class PhysicsManager:
 
@@ -70,8 +70,12 @@ class PhysicsManager:
     # ==========================================
     # 3. Contacts Definition
     # ==========================================
-    def add_contact(self, name, x_min=None, x_max=None, y_min=None, y_max=None, type='ohmic', tolerance=1e-5):
-        """Define a surface or internal contact (Electrode) using a Bounding Box."""
+    def add_contact(self, name, x_min=None, x_max=None, y_min=None, y_max=None,
+                    type='ohmic', tolerance=1e-5, workfunction=None, barrier_height=None,
+                    v_surf_n=None, v_surf_p=None):
+        """Define a contact. Schottky exchange uses the longer axis of its bounds."""
+        v_surf_n = validate_surface_velocity(name, 'v_surf_n', v_surf_n)
+        v_surf_p = validate_surface_velocity(name, 'v_surf_p', v_surf_p)
         
         # Handle defaults (spans the whole device if not specified)
         if x_min is None: x_min = min(self.x_lines)
@@ -85,8 +89,13 @@ class PhysicsManager:
             'x_max': x_max + tolerance,
             'y_min': y_min - tolerance,
             'y_max': y_max + tolerance,
+            'horizontal': (x_max - x_min) >= (y_max - y_min),
             'voltage': 0.0,
-            'type': type.upper()        
+            'type': type.upper(),
+            'workfunction': workfunction,
+            'barrier_height': barrier_height,
+            'v_surf_n': v_surf_n,
+            'v_surf_p': v_surf_p,
         })
         
         # Update grid lines to ensure nodes exist precisely at the contact edges

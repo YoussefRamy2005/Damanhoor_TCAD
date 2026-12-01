@@ -84,6 +84,11 @@ class Node:
     eff_tau_p: float = 0.0
     ############################
 
+    # Doping on node for contact boubndary conditions
+    contact_ND: float = 0
+    contact_NA: float = 0
+
+
 @dataclass
 class Element:
     id: int 

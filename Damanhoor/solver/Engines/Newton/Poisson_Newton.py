@@ -61,10 +61,8 @@ class PoissonNewton:
         Pre-computes boolean arrays for instant boundary wiping at C-speed.
         Note: Poisson operates inside the oxide, so ONLY Dirichlet contacts are masked.
         """
-        self.bnd_idx = state.bnd_nodes
-        bnd_rows = 3 * self.bnd_idx + self.ROW_OFFSET
-        
-        is_bnd_row = np.isin(self.I_cached, bnd_rows)
+        is_bnd_row = np.isin(self.I_cached, 3 * state.ohmic_nodes + self.ROW_OFFSET)
+        is_bnd_row |= np.isin(self.I_cached, 3 * state.schottky_contact_nodes + self.ROW_OFFSET)
         is_main_diag = self.I_cached == self.J_cached
         
         self.mask_zero_out = is_bnd_row & ~is_main_diag
@@ -154,6 +152,7 @@ class PoissonNewton:
         V_loc[self.mask_identity] = 1.0
 
         # Boundary setup enforces delta_phi = 0
-        F_psi[self.bnd_idx] = 0.0
+        F_psi[state.ohmic_nodes] = 0.0
+        F_psi[state.schottky_contact_nodes] = 0.0
 
         return F_psi, V_loc

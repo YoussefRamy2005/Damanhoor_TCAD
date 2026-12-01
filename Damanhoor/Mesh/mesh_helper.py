@@ -73,6 +73,20 @@ def get_contact_at(x, y, contacts):
             
     return None, None, None
 
+def validate_surface_velocity(contact, parameter, value):
+    """Convert an optional contact velocity in cm/s to a finite, nonnegative float."""
+    if value is None:
+        return None
+
+    message = f"Contact '{contact}': {parameter} must be a finite, nonnegative velocity in cm/s."
+    try:
+        velocity = float(value)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError(message) from error
+    if not math.isfinite(velocity) or velocity < 0.0:
+        raise ValueError(message)
+    return velocity
+
 def check_metal_contact(n_a, n_b, current_mat, nodes, MaterialDB):
     """Helper function to check if an edge is a metal contact interface."""
     c_a = nodes[n_a].contact
