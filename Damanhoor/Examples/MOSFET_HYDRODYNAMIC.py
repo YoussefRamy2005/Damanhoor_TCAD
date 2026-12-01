@@ -68,4 +68,16 @@ if __name__ == "__main__":
     ax2.set_title('Electron temperature Tn (K)')
     fig.colorbar(pc, ax=ax2)
     plt.tight_layout()
-    plt.show()
+
+    # Save the figure and the ID-VD data
+    results_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Hydrodynamic_Results")
+    os.makedirs(results_dir, exist_ok=True)
+    fig.savefig(os.path.join(results_dir, "MOSFET_HD_vs_DD.png"), dpi=150)
+    import pandas as pd
+    pd.DataFrame({f"{label} V_D": pd.Series(v) for label, (v, i, _) in results.items()} |
+                 {f"{label} I_D": pd.Series(i) for label, (v, i, _) in results.items()}
+                 ).to_csv(os.path.join(results_dir, "MOSFET_HD_vs_DD_IDVD.csv"), index=False)
+    print(f"Saved plot and data to {results_dir}")
+
+    if plt.get_backend().lower() != 'agg':
+        plt.show()
