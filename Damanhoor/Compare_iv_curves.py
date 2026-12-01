@@ -194,7 +194,7 @@ def plot_iv_comparison(file_paths):
         except Exception as e:
             print(f"Error reading {filename}: {e}")
 
-    plt.xlabel('Drain Voltage (V)', fontsize=12, fontweight='bold')
+    plt.xlabel('Gate Voltage (V)', fontsize=12, fontweight='bold')
     plt.ylabel('Drain Current (A/um)', fontsize=12, fontweight='bold')
     plt.title('Multi-Device I-V Curve Comparison (Click on points!)', fontsize=14)
     plt.legend(fontsize=10)

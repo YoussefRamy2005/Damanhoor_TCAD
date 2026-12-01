@@ -83,7 +83,7 @@ def calculate_impact_ionization(n, p, E_edge_x, E_edge_y, Jn_edge_x, Jn_edge_y, 
     G_j = (alpha_n_y * np.abs(Jn_node_y) + alpha_p_y * np.abs(Jp_node_y))
 
 #Generation adds directly to the right-hand side source vector
-    b_vec += (G_i + G_j) * q
+    b_vec += (G_i + G_j)
 
     return main_diag, b_vec
 

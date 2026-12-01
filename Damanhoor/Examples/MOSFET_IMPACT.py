@@ -1,5 +1,6 @@
 import os
 import sys
+import pandas as pd
 
 # Add parent directory to path so imports work when running from Examples folder
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,7 +27,7 @@ if __name__ == "__main__":
 
     #Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
-        doping_dependent_mobility =  False,
+        doping_dependent_mobility =  True,
         field_dependent_mobility = False,
         
         # Recombination Models
@@ -141,14 +142,14 @@ if __name__ == "__main__":
     adapter = TCADDataAdapter(mesher_obj=mesher)
 
     # Instantiate the Sweep class and pass the Adapter and solver class (make sure DCSweep is imported above)
-    sweeper = DCSweep(adapter=adapter, solving_method='NEWTON', physics_engine = physics_engine)
+    sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine = physics_engine)
 
 
     Drain_bias = sweeper.run_sweep(
         contact_name="Drain",
         v_start=0,    # Accumulation regime for P-type substrate.
         v_stop=12,      # Strong inversion regime.
-        num_steps=120,     # Increase the number of steps for smoother convergence.
+        num_steps=160,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,
         cutback_ratio = 2, 
@@ -166,8 +167,8 @@ if __name__ == "__main__":
     Gate_bias = sweeper.run_sweep(
         contact_name="Gate",
         v_start=0,    # Accumulation regime for P-type substrate.
-        v_stop=3,      # Strong inversion regime.
-        num_steps=60,     # Increase the number of steps for smoother convergence.
+        v_stop=6,      # Strong inversion regime.
+        num_steps=120,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,
         cutback_ratio = 2, 
@@ -186,6 +187,14 @@ if __name__ == "__main__":
     sweep_results = Gate_bias
 
 
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    results_dir = os.path.join(script_dir, "Impact_Results")
+    os.makedirs(results_dir, exist_ok=True)
+
+    combined_df = pd.concat([pd.DataFrame({'Voltage': voltages, 'Current': currents})] , ignore_index=True)
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_batata_noImpact.csv")
+    combined_df.to_csv(csv_path, index=False)
+
 
     # 5. Calculate final spatial currents for heatmap plotting
     pp = PostProcessor()
@@ -199,7 +208,7 @@ if __name__ == "__main__":
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "MOSFET_impact_bgd.dat")
+    data_file = os.path.join(base_dir, "MOSFET_impact_bgd_noImpact.dat")
 
     # 3. Pass the complete file path to the save function.
     save_simulation(
