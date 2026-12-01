@@ -24,7 +24,7 @@ class PhysicsManager:
     # 2. Doping Profile Definition
     # ==========================================
     def add_doping_region(self, doping_type, conc, x_min=None, x_max=None, y_min=None, y_max=None, profile='UNIFORM', 
-                          char=None, junc=None, ratio_lat=0.7, bulk_conc=None,
+                          char=None, junc=None, ratio_lat=0.7, lat_char=None, bulk_conc=None,
                           direction='Y', tolerance=0.0):
         """
         Defines a doping region geometry and delegates physics calculations.
@@ -67,7 +67,7 @@ class PhysicsManager:
             box_min = y_min if dir_upper == 'Y' else x_min
             box_max = y_max if dir_upper == 'Y' else x_max
             x_char, y_char = calculate_gaussian_params(
-                peak_conc, bulk_conc, char, junc, ratio_lat, dir_upper, box_min, box_max
+                peak_conc, bulk_conc, char, junc, ratio_lat, dir_upper, box_min, box_max, lat_char=lat_char
             )
 
         # 3. Store Geometry and Profile Data
@@ -84,6 +84,15 @@ class PhysicsManager:
         # 4. Update Grid Lines
         self.x_lines = sorted(list(set([round(x, 6) for x in self.x_lines + [x_min, x_max]])))
         self.y_lines = sorted(list(set([round(y, 6) for y in self.y_lines + [y_min, y_max]])))
+
+        if is_gaussian and junc is not None:
+            junc_rounded = round(junc, 6)
+            if dir_upper == 'Y' and min(self.y_lines) <= junc_rounded <= max(self.y_lines):
+                if all(abs(y - junc_rounded) > 1e-5 for y in self.y_lines):
+                    self.y_lines = sorted(self.y_lines + [junc_rounded])
+            elif dir_upper == 'X' and min(self.x_lines) <= junc_rounded <= max(self.x_lines):
+                if all(abs(x - junc_rounded) > 1e-5 for x in self.x_lines):
+                    self.x_lines = sorted(self.x_lines + [junc_rounded])
 
     # ==========================================
     # 3. Contacts Definition

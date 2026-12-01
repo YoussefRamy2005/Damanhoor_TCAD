@@ -36,7 +36,7 @@ def run_post_processing():
 
     data_file = os.path.join(
         base_dir,
-        "Dr_Wael/MOSFET_Vd01.dat"
+        "Dr_Wael/MOSFET_Vd5_gaussian.dat"
     )
 
 
