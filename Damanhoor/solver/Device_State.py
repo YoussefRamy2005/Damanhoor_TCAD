@@ -115,11 +115,9 @@ class DeviceState:
             if getattr(guess_data, 'Tp', None) is not None:
                 self.Tp = np.copy(guess_data.Tp)
 
-        # Schottky semiconductor nodes keep n, p as unknowns. Replace an unusable
-        # guess there (zero, negative or nonfinite, e.g. from an extrapolated or
-        # external guess) by the thermionic-emission reference density.
-        nodes = self.schottky_nodes
-        for carriers, equilibrium in ((self.n, self.schottky_n_bnd), (self.p, self.schottky_p_bnd)):
-            guess = carriers[nodes]
-            invalid = ~np.isfinite(guess) | (guess <= 0.0)
-            carriers[nodes[invalid]] = equilibrium[invalid]
+        # self.n[self.oxide_idx] = self.p[self.oxide_idx] = 1e60
+        # nodes = self.schottky_nodes
+        # for carriers, equilibrium in ((self.n, self.schottky_n_bnd), (self.p, self.schottky_p_bnd)):
+        #     guess = carriers[nodes]
+        #     invalid = ~np.isfinite(guess) | (guess <= 1e-50)
+        #     carriers[nodes[invalid]] = equilibrium[invalid]

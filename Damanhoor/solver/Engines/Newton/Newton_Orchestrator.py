@@ -143,22 +143,16 @@ class NewtonOrchestrator:
                 p_new = p_curr + dx_var_p
                 
             elif self.solving_variable == 'LOGARITHMIC':
-                # Limit the per-iteration change of ln(n), ln(p) the same way psi is
-                # limited. Tiny densities (e.g. at a Schottky surface, n ~ Nc*exp(-phi_B/VT))
-                # otherwise overshoot by orders of magnitude on the first step after a bias change.
-                max_log = max_step / VT
-                n_new = n_curr * np.exp(np.clip(dx_var_n, -max_log, max_log))
-                p_new = p_curr * np.exp(np.clip(dx_var_p, -max_log, max_log))
-
+                n_new = n_curr * np.exp(dx_var_n)
+                p_new = p_curr * np.exp(dx_var_p)
+                
             elif self.solving_variable == 'QUASI_FERMI':
                 # dx_var_n and dx_var_p represent Delta phi_n and Delta phi_p in Volts
                 # dx_phi represents Delta psi in Volts
-
-                # Direct exponential update bypassing logarithmic back-calculation.
-                # Same log-change limit as the LOGARITHMIC branch.
-                max_log = max_step / VT
-                n_new = n_curr * np.exp(np.clip((dx_phi - dx_var_n) / VT, -max_log, max_log))
-                p_new = p_curr * np.exp(np.clip((dx_var_p - dx_phi) / VT, -max_log, max_log))
+                
+                # Direct exponential update bypassing logarithmic back-calculation
+                n_new = n_curr * np.exp((dx_phi - dx_var_n) / VT)
+                p_new = p_curr * np.exp((dx_var_p - dx_phi) / VT)
                 
             elif self.solving_variable == 'SLOTBOOM':
                 # dx_var_n and dx_var_p represent the additive linear steps Delta Phi_n and Delta Phi_p
