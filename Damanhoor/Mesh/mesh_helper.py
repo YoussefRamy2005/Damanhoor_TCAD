@@ -73,6 +73,20 @@ def get_contact_at(x, y, contacts):
             
     return None, None, None
 
+def validate_surface_velocity(contact, parameter, value):
+    """Convert an optional contact velocity in cm/s to a finite, nonnegative float."""
+    if value is None:
+        return None
+
+    message = f"Contact '{contact}': {parameter} must be a finite, nonnegative velocity in cm/s."
+    try:
+        velocity = float(value)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError(message) from error
+    if not math.isfinite(velocity) or velocity < 0.0:
+        raise ValueError(message)
+    return velocity
+
 def check_metal_contact(n_a, n_b, current_mat, nodes, MaterialDB):
     """Helper function to check if an edge is a metal contact interface."""
     c_a = nodes[n_a].contact
@@ -91,7 +105,7 @@ def get_material_at(x, y, regions, MaterialDB):
             material_name = reg['name'].upper()  # Return the material name in uppercase for consistency
     return material_name  # Default material if no region matches
 
-def calculate_gaussian_params(peak_conc, bulk_conc, char, junc, ratio_lat, direction, box_min=0.0, box_max=0.0):
+def calculate_gaussian_params(peak_conc, bulk_conc, char, junc, ratio_lat, direction, box_min=0.0, box_max=0.0, lat_char=None):
         """
         Helper function to calculate characteristic lengths (x_char, y_char)
         for Gaussian profiles based on Silvaco equations.
@@ -120,12 +134,15 @@ def calculate_gaussian_params(peak_conc, bulk_conc, char, junc, ratio_lat, direc
         else:
             char_length = 0.05  # Default safe value
 
+        # Lateral characteristic length: use lat_char if given, else CL = RL * OCL (ATLAS Eq. 22-4)
+        cl = lat_char if lat_char is not None else (char_length * ratio_lat)
+
         # determine x_char and y_char based on the specified direction and lateral ratio
         if dir_upper == 'Y':
             y_char = char_length
-            x_char = char_length * ratio_lat
+            x_char = cl
         else:
             x_char = char_length
-            y_char = char_length * ratio_lat
+            y_char = cl
 
         return x_char, y_char

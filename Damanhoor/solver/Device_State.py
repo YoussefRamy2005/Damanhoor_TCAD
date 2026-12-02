@@ -42,13 +42,23 @@ class DeviceState:
         self.Dp_x = payload['physics']['Dp_x']
         self.Dp_y = payload['physics']['Dp_y']
 
+        contact_doping = payload.get('contact_boundary_conditions', {})
+        self.contact_node_ND = contact_doping.get('contact_node_ND', self.ND)
+        self.contact_node_NA = contact_doping.get('contact_node_NA', self.NA)
+
 
         self.semi_fvm_fraction = payload['interface_fractions']
 
         # Node Categorization (e.g., isolating the oxide)
         self.all_idx = np.arange(self.N_unk)
-        self.oxide_idx = np.where(self.nie < 1e-10)[0]
-        self.non_oxide_idx = np.setdiff1d(self.all_idx, self.oxide_idx)
+        self.semiconductor_mask = payload['physics'].get('semiconductor_mask')
+        if self.semiconductor_mask is None:
+            # Older payloads represented non-semiconductor nodes with zero intrinsic density.
+            self.semiconductor_mask = self.nie > 0.0
+        else:
+            self.semiconductor_mask = np.asarray(self.semiconductor_mask, dtype=bool)
+        self.oxide_idx = np.flatnonzero(~self.semiconductor_mask)
+        self.non_oxide_idx = np.flatnonzero(self.semiconductor_mask)
 
         # ==========================================
         # 3. Dynamic State Variables (Unknowns)
@@ -64,12 +74,22 @@ class DeviceState:
         self.hd_assembler = None
 
         # ==========================================
-        # 4. Boundary Condition Maps
+        # 4. Boundary Conditions
         # ==========================================
-        self.bnd_nodes = []
-        self.phi_bnd = {}
-        self.n_bnd = {}
-        self.p_bnd = {}
+        # Contact values are in the same order as the corresponding node IDs.
+        self.ohmic_nodes = np.array([], dtype=int)
+        self.ohmic_phi_bnd = np.array([], dtype=float)
+        self.ohmic_n_bnd = np.array([], dtype=float)
+        self.ohmic_p_bnd = np.array([], dtype=float)
+        self.schottky_contact_nodes = np.array([], dtype=int)
+        self.schottky_phi_bnd = np.array([], dtype=float)
+
+        # Schottky thermionic-emission boundary arrays (semiconductor Schottky contacts)
+        self.schottky_nodes = np.array([], dtype=int)
+        self.schottky_s_n = np.array([], dtype=float)
+        self.schottky_s_p = np.array([], dtype=float)
+        self.schottky_n_bnd = np.array([], dtype=float)
+        self.schottky_p_bnd = np.array([], dtype=float)
 
 
     def load_initial_guess(self, guess_data):
@@ -94,3 +114,12 @@ class DeviceState:
                 self.Tn = np.copy(guess_data.Tn)
             if getattr(guess_data, 'Tp', None) is not None:
                 self.Tp = np.copy(guess_data.Tp)
+
+        # Schottky semiconductor nodes keep n, p as unknowns. Replace an unusable
+        # guess there (zero, negative or nonfinite, e.g. from an extrapolated or
+        # external guess) by the thermionic-emission reference density.
+        nodes = self.schottky_nodes
+        for carriers, equilibrium in ((self.n, self.schottky_n_bnd), (self.p, self.schottky_p_bnd)):
+            guess = carriers[nodes]
+            invalid = ~np.isfinite(guess) | (guess <= 0.0)
+            carriers[nodes[invalid]] = equilibrium[invalid]

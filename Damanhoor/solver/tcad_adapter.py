@@ -1,4 +1,5 @@
 import numpy as np
+from Mesh.mesh_gen import MaterialDB
 
 class TCADDataAdapter:
     """
@@ -35,6 +36,7 @@ class TCADDataAdapter:
         self.N_A_col =      np.zeros(self.N_unk)
         self.eps_col =      np.zeros(self.N_unk)
         self.nie_col =      np.zeros(self.N_unk)
+        self.semiconductor_mask = np.zeros(self.N_unk, dtype=bool)
         self.tau_n_col =    np.zeros(self.N_unk)
         self.tau_p_col =    np.zeros(self.N_unk)
         self.Dn =           np.zeros(self.N_unk)
@@ -45,6 +47,11 @@ class TCADDataAdapter:
         self.Dp_y =         np.zeros(self.N_unk-self.Nx)
         self.eps_x =        np.zeros(self.N_unk-1)
         self.eps_y =        np.zeros(self.N_unk-self.Nx)
+        self.edge_semi_frac_x = np.ones(self.N_unk-1)
+        self.edge_semi_frac_y = np.ones(self.N_unk-self.Nx)
+
+        self.contact_node_ND =      np.zeros(self.N_unk)
+        self.contact_node_NA =      np.zeros(self.N_unk)
 
 
         self.semi_fvm_fraction = mesher_obj.semi_fvm_fraction if hasattr(mesher_obj, 'semi_fvm_fraction') else [1.0] * self.N_unk
@@ -120,10 +127,18 @@ class TCADDataAdapter:
             self.N_A_col[idx] =     node.eff_N_A
             #self.eps_col[idx] =     node.eff_epsilon if node.eff_epsilon is not None else 11.7 * 8.854e-14  # Default to Silicon permittivity if undefined, scaled for cm
             self.nie_col[idx] =     node.eff_nie if node.eff_nie is not None else 1.0e10  # Default intrinsic carrier concentration for Silicon at 300K
+            regions = node.region_name.values() if isinstance(node.region_name, dict) else (node.region_name,)
+            self.semiconductor_mask[idx] = any(
+                MaterialDB.PROPS.get(region, {}).get('category') == 'SEMICONDUCTOR'
+                for region in regions
+            )
             self.tau_n_col[idx] =   node.eff_tau_n if node.eff_tau_n is not None else 1e-6  # Default electron lifetime
             self.tau_p_col[idx] =   node.eff_tau_p if node.eff_tau_p is not None else 1e-6  # Default hole lifetime
             #self.Dn[idx] =          node.eff_Dn 
             #self.Dp[idx] =          node.eff_Dp
+
+            self.contact_node_ND[idx] = node.contact_ND if node.contact_ND is not None else 0.0
+            self.contact_node_NA[idx] = node.contact_NA if node.contact_NA is not None else 0.0
                 
 
     def _edge_diffusibility_epsilon_handling(self):
@@ -142,12 +157,14 @@ class TCADDataAdapter:
                 self.eps_x[idx1] = edge.eff_epsilon
                 self.Dn_x[idx1] = edge.eff_Dn
                 self.Dp_x[idx1] = edge.eff_Dp
+                self.edge_semi_frac_x[idx1] = edge.semi_fraction
                 counter_x+=1
             else:
                 # Map to Y-direction staggered arrays
                 self.eps_y[idx1] = edge.eff_epsilon
                 self.Dn_y[idx1] = edge.eff_Dn
                 self.Dp_y[idx1] = edge.eff_Dp    
+                self.edge_semi_frac_y[idx1] = edge.semi_fraction
                 counter_y+=1
 
         # print("Nx: %d Ny: %d Nunk: %d counter_x = %d counter_y = %d", self.Nx, self.Ny, self.N_unk, counter_x , counter_y)
@@ -202,7 +219,12 @@ class TCADDataAdapter:
                     'x_min': mesher_contact['x_min'], 
                     'x_max': mesher_contact['x_max'],
                     'y_min': mesher_contact['y_min'],
-                    'y_max': mesher_contact['y_max']      
+                    'y_max': mesher_contact['y_max'],
+                    'horizontal': mesher_contact.get('horizontal'),
+                    'workfunction': mesher_contact.get('workfunction'),
+                    'barrier_height': mesher_contact.get('barrier_height'),
+                    'v_surf_n': mesher_contact.get('v_surf_n'),
+                    'v_surf_p': mesher_contact.get('v_surf_p'),
                 }
                 
             contact_temp[contact_name]['nodes'].append(idx)
@@ -255,6 +277,7 @@ class TCADDataAdapter:
                 'N_A_col':      self.N_A_col,
                 'eps_col':      self.eps_col,
                 'nie_col':      self.nie_col,
+                'semiconductor_mask': self.semiconductor_mask,
                 'tau_n_col':    self.tau_n_col,
                 'tau_p_col':    self.tau_p_col,
                 'Dn':           self.Dn,
@@ -265,6 +288,10 @@ class TCADDataAdapter:
                 'Dp_y' :        self.Dp_y,
                 'eps_x':        self.eps_x,
                 'eps_y':        self.eps_y
+            },
+            'contact_boundary_conditions': {
+                'contact_node_ND': self.contact_node_ND,
+                'contact_node_NA': self.contact_node_NA
             },
             'contacts':         self.contacts,
             'outer_boundaries': self.outer_boundaries,

@@ -57,7 +57,7 @@ class DCSweep:
             
             # 3. Instantiate the Local State & Boundary Manager for this specific step
             current_state = DeviceState(current_payload)
-            boundary_manager = BoundaryManager(current_payload)
+            boundary_manager = BoundaryManager(current_payload, self.physics_engine)
             
             # 4. The Physics & Execution Pipeline
             boundary_manager.initialize_device_boundaries(current_state)
@@ -74,7 +74,10 @@ class DCSweep:
             has_failed = solver_director.solve(current_state)
 
             # --- 1. Check for Failure (Cutback Logic) ---
-            if cutback_config and has_failed:
+            if has_failed:
+                if not cutback_config:
+                    print(f"Non-convergence at {current_voltage:.4f} V. Stopping sweep.")
+                    break
                 if consecutive_cutbacks < max_cutback:
                     consecutive_cutbacks += 1
                     

@@ -497,13 +497,13 @@ if __name__ == "__main__":
     index = -1
     V_last = 0
     final_state_drain_bias = []
-    for VD in np.linspace(0.4,0.4,1):
+    for VD in np.linspace(0.8,0.8,1):
         index += 1
         Drain_bias = sweeper.run_sweep(
             contact_name="drain",
             v_start=V_last,    # Accumulation regime for P-type substrate.
             v_stop=VD,      # Strong inversion regime.
-            num_steps=20,     # Increase the number of steps for smoother convergence.
+            num_steps=8,     # Increase the number of steps for smoother convergence.
             max_steps = 201,
             cutback_config = True,
             cutback_ratio = 2, 

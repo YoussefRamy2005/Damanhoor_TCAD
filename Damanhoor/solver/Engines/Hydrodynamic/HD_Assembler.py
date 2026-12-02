@@ -87,10 +87,17 @@ class HDAssembler:
 
     def _setup_fixed_rows(self, state):
         N = self.N
-        bnd = np.asarray(state.bnd_nodes, dtype=int)
+        ohmic = np.asarray(state.ohmic_nodes, dtype=int)
+        schottky = np.asarray(state.schottky_contact_nodes, dtype=int)
+        bnd = np.concatenate([ohmic, schottky])
         ox = np.asarray(state.oxide_idx, dtype=int)
         fixed = np.zeros((N, NVAR), dtype=bool)
-        fixed[bnd, :] = True
+        # Ohmic: psi, n, p, Tn, Tp all fixed.
+        fixed[ohmic, :] = True
+        # Schottky: psi and carrier temperatures fixed; n, p on semiconductor nodes stay
+        # unknowns closed by the thermionic-emission terms added in evaluate().
+        fixed[schottky, PSI] = True
+        fixed[schottky, TN:] = True
         fixed[ox, N_:] = True
         if not self.hd_n:
             fixed[:, TN] = True
@@ -99,6 +106,7 @@ class HDAssembler:
         self.fixed_mask = fixed.reshape(-1)
         self.oxide_idx = ox
         self.bnd_idx = bnd
+        self.schottky_idx = np.asarray(getattr(state, 'schottky_nodes', ()), dtype=int)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -277,6 +285,17 @@ class HDAssembler:
                     add(nodes, eq, nodes, P_, q * dR_dp)
         else:
             G_n = G_p = np.zeros(N)
+
+        # ---------------- Schottky thermionic emission (Robin terms) ----------------
+        # Same form as the drift-diffusion engines: F_n += q s_n (n - n_eq),
+        # F_p += q s_p (p - p_eq) on the semiconductor nodes of Schottky contacts.
+        if self.schottky_idx.size:
+            s_idx = self.schottky_idx
+            for eq, c, s_rate, c_eq in ((N_, n, state.schottky_s_n, state.schottky_n_bnd),
+                                        (P_, p, state.schottky_s_p, state.schottky_p_bnd)):
+                if eq in rows:
+                    F[s_idx, eq] += q * s_rate * (c[s_idx] - c_eq)
+                    add(s_idx, eq, s_idx, eq, q * s_rate)
 
         # ---------------- Energy loss rates W_n, W_p ----------------
         for carrier, eq_t, hd, G_c, aug_key in (('n', TN, self.hd_n, G_n, 'R_aug_n'),

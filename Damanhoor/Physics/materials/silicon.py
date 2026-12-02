@@ -7,6 +7,11 @@ Eg_alpha = 4.73e-4 # eV/K
 Eg_beta = 636      # K 
 Nc_300 = 2.8e19    # cm^-3
 Nv_300 = 1.04e19   # cm^-3
+affinity = 4.17    # eV (electron affinity chi_s, ATLAS default)
+
+# --- Schottky Thermionic Emission (Effective Richardson Constants) ---
+A_richardson_n = 110.0  # A / (cm^2 * K^2)
+A_richardson_p = 30.0   # A / (cm^2 * K^2)
 
 # --- Recombination Constants ---
 tau_n0 = 1.0e-7    # s (0.1 microsecond for electrons)    

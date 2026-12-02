@@ -71,6 +71,25 @@ class PhysicsEngine:
 
         self.ni_base = np.sqrt(self.Nc * self.Nv) * np.exp(-self.Eg / (2 * constants.K_B * current_temp))
 
+    def get_intrinsic_workfunction(self):
+        """
+        Returns the vacuum-to-intrinsic-Fermi-level energy (Phi_i, in eV)
+        consistent with the current temperature-dependent Eg, Nc, Nv.
+        """
+        VT = constants.SimState.VT
+        return silicon.affinity + 0.5 * self.Eg + 0.5 * VT * np.log(self.Nc / self.Nv)
+
+    def get_schottky_surface_velocities(self):
+        """
+        Returns Crowell-Sze thermionic emission / surface recombination
+        velocities (v_sn, v_sp) in cm/s from effective Richardson constants.
+        """
+        T = constants.SimState.T
+        q = constants.q
+        v_sn = (silicon.A_richardson_n * (T ** 2)) / (q * self.Nc)
+        v_sp = (silicon.A_richardson_p * (T ** 2)) / (q * self.Nv)
+        return v_sn, v_sp
+
 
     def get_base_properties(self, region_name):
         """

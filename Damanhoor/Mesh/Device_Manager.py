@@ -1,5 +1,5 @@
 from Mesh.mesh_gen import MaterialDB
-from Mesh.mesh_helper import calculate_gaussian_params, get_doping_at
+from Mesh.mesh_helper import calculate_gaussian_params, get_doping_at, validate_surface_velocity
 
 class PhysicsManager:
 
@@ -24,7 +24,7 @@ class PhysicsManager:
     # 2. Doping Profile Definition
     # ==========================================
     def add_doping_region(self, doping_type, conc, x_min=None, x_max=None, y_min=None, y_max=None, profile='UNIFORM', 
-                          char=None, junc=None, ratio_lat=0.7, bulk_conc=None,
+                          char=None, junc=None, ratio_lat=0.7, lat_char=None, bulk_conc=None,
                           direction='Y', tolerance=0.0):
         """
         Defines a doping region geometry and delegates physics calculations.
@@ -67,7 +67,7 @@ class PhysicsManager:
             box_min = y_min if dir_upper == 'Y' else x_min
             box_max = y_max if dir_upper == 'Y' else x_max
             x_char, y_char = calculate_gaussian_params(
-                peak_conc, bulk_conc, char, junc, ratio_lat, dir_upper, box_min, box_max
+                peak_conc, bulk_conc, char, junc, ratio_lat, dir_upper, box_min, box_max, lat_char=lat_char
             )
 
         # 3. Store Geometry and Profile Data
@@ -85,11 +85,24 @@ class PhysicsManager:
         self.x_lines = sorted(list(set([round(x, 6) for x in self.x_lines + [x_min, x_max]])))
         self.y_lines = sorted(list(set([round(y, 6) for y in self.y_lines + [y_min, y_max]])))
 
+        if is_gaussian and junc is not None:
+            junc_rounded = round(junc, 6)
+            if dir_upper == 'Y' and min(self.y_lines) <= junc_rounded <= max(self.y_lines):
+                if all(abs(y - junc_rounded) > 1e-5 for y in self.y_lines):
+                    self.y_lines = sorted(self.y_lines + [junc_rounded])
+            elif dir_upper == 'X' and min(self.x_lines) <= junc_rounded <= max(self.x_lines):
+                if all(abs(x - junc_rounded) > 1e-5 for x in self.x_lines):
+                    self.x_lines = sorted(self.x_lines + [junc_rounded])
+
     # ==========================================
     # 3. Contacts Definition
     # ==========================================
-    def add_contact(self, name, x_min=None, x_max=None, y_min=None, y_max=None, type='ohmic', tolerance=1e-5):
-        """Define a surface or internal contact (Electrode) using a Bounding Box."""
+    def add_contact(self, name, x_min=None, x_max=None, y_min=None, y_max=None,
+                    type='ohmic', tolerance=1e-5, workfunction=None, barrier_height=None,
+                    v_surf_n=None, v_surf_p=None):
+        """Define a contact. Schottky exchange uses the longer axis of its bounds."""
+        v_surf_n = validate_surface_velocity(name, 'v_surf_n', v_surf_n)
+        v_surf_p = validate_surface_velocity(name, 'v_surf_p', v_surf_p)
         
         # Handle defaults (spans the whole device if not specified)
         if x_min is None: x_min = min(self.x_lines)
@@ -103,8 +116,13 @@ class PhysicsManager:
             'x_max': x_max + tolerance,
             'y_min': y_min - tolerance,
             'y_max': y_max + tolerance,
+            'horizontal': (x_max - x_min) >= (y_max - y_min),
             'voltage': 0.0,
-            'type': type.upper()        
+            'type': type.upper(),
+            'workfunction': workfunction,
+            'barrier_height': barrier_height,
+            'v_surf_n': v_surf_n,
+            'v_surf_p': v_surf_p,
         })
         
         # Update grid lines to ensure nodes exist precisely at the contact edges
