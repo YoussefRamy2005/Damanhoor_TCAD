@@ -30,7 +30,8 @@ class DCSweep:
         # solver.
         self.boundary_manager = BoundaryManager(
             mesher, physics_engine.intrinsic_concentration, physics_engine.temperature,
-            density_of_states=physics_engine.density_of_states
+            density_of_states=physics_engine.density_of_states, electron_affinity=physics_engine.config.electron_affinity,
+            richardson=(physics_engine.config.richardson_n, physics_engine.config.richardson_p)
         )
 
     def run_sweep(self, contact_name, v_start, v_stop, num_steps, *, initial_state=None, max_cutbacks=4,
@@ -211,7 +212,10 @@ class DCSweep:
 
             # At carrier equilibrium there is no net terminal carrier current. Other points use the
             # contact SG balances.
-            if diagnostics["solver"] in ("EQUILIBRIUM", "CARRIER_EQUILIBRIUM"):
+            # A single reservoir voltage gives zero DC current, including on replayed seeds.
+            reservoir_voltages = {target[contact["name"]] for contact in self.mesher.contacts
+                                  if contact["type"] != "GATE"}
+            if len(reservoir_voltages) <= 1:
                 currents = dict.fromkeys(state.applied_voltages, 0.0)
             else:
                 currents = {name: -current for name, current in transport_solver.calculate_terminal_currents().items()}
@@ -276,24 +280,38 @@ class DCSweep:
         electron_residual, hole_residual = solver.continuity_engine.calculate_carrier_residuals(
             state, *coefficients, solver.thermal_voltage
         )
+        charge_residual = np.max(np.abs(poisson_residual[free_potential]), initial=0.0)
+        if method != "REUSED":
+            errors = (charge_residual, electron_residual, hole_residual)
+            if (not all(map(math.isfinite, errors)) or charge_residual > DEFAULT_CHARGE_TOLERANCE
+                    or max(electron_residual, hole_residual) > DEFAULT_CARRIER_TOLERANCE):
+                raise RuntimeError("Equilibrium failed the final Poisson or carrier residual check.")
+
         return {
             "solver": method,
             "iterations": iterations,
-            "charge_residual": np.max(np.abs(poisson_residual[free_potential]), initial=0.0),
+            "charge_residual": charge_residual,
             "electron_residual": electron_residual,
             "hole_residual": hole_residual
         }
 
     @staticmethod
-    def extract_iv_data(sweep_results, contact_name, *, current_units="A/cm"):
-        """Return the bias and conventional current into the selected terminal."""
+    def extract_iv_data(sweep_results, contact_name, *, current_units="A/cm", depth_um=None):
+        """Return conventional current entering the device, per depth or in A for a supplied depth."""
 
         contact_name = contact_name.upper()
         voltages = [point["voltage"] for point in sweep_results]
         currents = [point["terminal_currents"][contact_name] for point in sweep_results]
 
         # Convert the selected terminal's integrated current only for the returned curve.
-        return np.array(voltages), current_depth_factor(current_units) * np.array(currents)
+        if current_units == "A":
+            if depth_um is None or not math.isfinite(depth_um) or depth_um <= 0:
+                raise ValueError("Total current in A requires a positive device depth in micrometres.")
+            scale = depth_um * current_depth_factor("A/um")
+        else:
+            scale = current_depth_factor(current_units)
+
+        return np.array(voltages), scale * np.array(currents)
 
     def _check_reference_components(self, solver, state):
         # A disconnected potential component needs its own Dirichlet reference.
@@ -306,8 +324,10 @@ class DCSweep:
         # The carrier graph contains only edges with positive semiconductor transport.
         endpoints = np.array([edge["nodes"] for edge in self.mesher.edges])
 
-        for coefficients, boundary in ((solver.electron_coefficients, state.n_bc.keys() | state.schottky_n.keys()),
-                                       (solver.hole_coefficients, state.p_bc.keys() | state.schottky_p.keys())):
+        for coefficients, fixed, exchange in ((solver.electron_coefficients, state.n_bc, state.schottky_n),
+                                               (solver.hole_coefficients, state.p_bc, state.schottky_p)):
+            # A reflecting contact with zero exchange cannot set the carrier scale.
+            boundary = fixed.keys() | {node for node, (rate, _) in exchange.items() if rate > 0}
             left, right = endpoints[coefficients > 0].T
             graph = coo_matrix((np.ones(len(left)), (left, right)), shape=(state.num_nodes, state.num_nodes)).tocsr()
             _, components = connected_components(graph, directed=False)

@@ -164,7 +164,7 @@ if __name__ == "__main__":
         # 3. Add Doping Profiles (N-Channel: Na = 1e16, Nd = 1e21)
         # =========================================================
         # P-Type Substrate (Body)
-        mesher.add_doping_region(doping_type='P', conc=1e14, profile='UNIFORM', x_min=0.0, x_max=L+2.0, y_min=0.0, y_max=1.5)
+        mesher.add_doping_region(doping_type='P', conc=1e16, profile='UNIFORM', x_min=0.0, x_max=L+2.0, y_min=0.0, y_max=1.5)
 
         # Source: N+ heavily doped, top-left surface
         mesher.add_doping_region(doping_type='N', conc=1e22, profile='UNIFORM', x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.2)

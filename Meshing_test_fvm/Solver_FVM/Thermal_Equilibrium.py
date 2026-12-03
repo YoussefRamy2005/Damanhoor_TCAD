@@ -37,6 +37,12 @@ def update_equilibrium_carriers(mesher, state, intrinsic_concentration, temperat
             state.p[node_id] = state.p_bc[node_id]
             continue
 
+        # At a common reservoir voltage the thermionic targets satisfy detailed balance exactly.
+        if node_id in state.schottky_n and state.potential[node_id] == state.potential_bc[node_id]:
+            state.n[node_id] = state.schottky_n[node_id][1]
+            state.p[node_id] = state.schottky_p[node_id][1]
+            continue
+
         # Read the trial voltage at an unconstrained semiconductor node.
         potential = state.potential[node_id]
 

@@ -162,13 +162,31 @@ class InterfaceHandler:
                     edge.eff_mobility_p = sum(edge.edge_mobility_p[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
                     edge.eff_Dn = sum(edge.edge_Dn[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
                     edge.eff_Dp = sum(edge.edge_Dp[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
-                    edge.semi_fraction = semi_edge_cv / total_edge_cv
                 else:
                     edge.eff_mobility_n = 0.0
                     edge.eff_mobility_p = 0.0
                     edge.eff_Dn = 0.0
                     edge.eff_Dp = 0.0
-                    edge.semi_fraction = 0.0
+
+                # Store per-side FVM weights and unscaled semiconductor mobilities
+                side_keys = list(edge.edge_material.keys())
+                if total_edge_cv > 0.0 and len(side_keys) >= 1:
+                    k1 = side_keys[0]
+                    is_semi_1 = MaterialDB.PROPS.get(edge.edge_material[k1], {'category': 'UNKNOWN'})['category'] == 'SEMICONDUCTOR'
+                    edge.fvm_w1 = edge.sub_cv[k1] / total_edge_cv
+                    edge.fvm_mu_n1 = float(edge.edge_mobility_n[k1]) if is_semi_1 else 0.0
+                    edge.fvm_mu_p1 = float(edge.edge_mobility_p[k1]) if is_semi_1 else 0.0
+
+                    if len(side_keys) >= 2:
+                        k2 = side_keys[1]
+                        is_semi_2 = MaterialDB.PROPS.get(edge.edge_material[k2], {'category': 'UNKNOWN'})['category'] == 'SEMICONDUCTOR'
+                        edge.fvm_w2 = edge.sub_cv[k2] / total_edge_cv
+                        edge.fvm_mu_n2 = float(edge.edge_mobility_n[k2]) if is_semi_2 else 0.0
+                        edge.fvm_mu_p2 = float(edge.edge_mobility_p[k2]) if is_semi_2 else 0.0
+                    else: 
+                        edge.fvm_w2 = 0.0
+                        edge.fvm_mu_n2 = 0.0
+                        edge.fvm_mu_p2 = 0.0
             else:
                 cat = MaterialDB.PROPS.get(edge.edge_material, {'category': 'UNKNOWN'})['category']
                 if cat == 'SEMICONDUCTOR':
@@ -176,13 +194,17 @@ class InterfaceHandler:
                     edge.eff_mobility_p = float(edge.edge_mobility_p)
                     edge.eff_Dn = float(edge.edge_Dn)
                     edge.eff_Dp = float(edge.edge_Dp)
-                    edge.semi_fraction = 1.0
+                    edge.fvm_w1, edge.fvm_w2 = 1.0, 0.0
+                    edge.fvm_mu_n1, edge.fvm_mu_n2 = edge.eff_mobility_n, 0.0
+                    edge.fvm_mu_p1, edge.fvm_mu_p2 = edge.eff_mobility_p, 0.0
                 else:
                     edge.eff_mobility_n = 0.0
                     edge.eff_mobility_p = 0.0
                     edge.eff_Dn = 0.0
                     edge.eff_Dp = 0.0
-                    edge.semi_fraction = 0.0
+                    edge.fvm_w1, edge.fvm_w2 = 1.0, 0.0
+                    edge.fvm_mu_n1 = edge.fvm_mu_n2 = 0.0
+                    edge.fvm_mu_p1 = edge.fvm_mu_p2 = 0.0
 
             edge.edge_mobility_n = edge.eff_mobility_n
             edge.edge_mobility_p = edge.eff_mobility_p

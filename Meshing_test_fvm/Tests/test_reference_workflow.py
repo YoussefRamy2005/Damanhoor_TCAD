@@ -147,6 +147,9 @@ class ReferenceWorkflowTests(unittest.TestCase):
             state = points[-1]["state_data"]
             state.physics_config = replace(state.physics_config, linear_impact_ionization=True)
             save_sweep_states(archive, mesh, [points[-1]])
+            with np.load(archive, allow_pickle=False) as data:
+                historical = {key: data[key] for key in data.files if key != "model_revision"}
+            np.savez(archive, **historical)
             loaded = load_simulation(archive)
             self.assertIsNone(loaded["physics_engine"])
             self.assertIn("impact ionization", loaded["physics_issue"])

@@ -212,3 +212,9 @@ class GridManager:
 
             self._merge_lines(self.x_lines, (doping_region["x_min"], doping_region["x_max"]))
             self._merge_lines(self.y_lines, (doping_region["y_min"], doping_region["y_max"]))
+
+            if "junc" in doping_region:
+                lines = self.y_lines if doping_region["direction"] == "Y" else self.x_lines
+                junction = doping_region["junc"]
+                if lines[0] < junction < lines[-1]:
+                    self._merge_lines(lines, [junction])

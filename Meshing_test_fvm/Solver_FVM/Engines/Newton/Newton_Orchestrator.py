@@ -118,6 +118,13 @@ class NewtonOrchestrator:
         # The same recombination rate removes an electron-hole pair from both balances.
         source, source_n, source_p = self.physics_engine.get_newton_recombination(state)
 
+        impact_partials = None
+        if self.transport_solver.impact is not None:
+            generation, impact_partials = self.transport_solver.impact.evaluate(
+                state, dn, dp, dn_slope, dp_slope, linearize=linearize
+            )
+            source -= generation
+
         # Evaluate Poisson and both continuity equations at the same trial state.
         poisson, poisson_scale = self.poisson_engine.compute_equation(state)
         electrons, electron_scale, electron_phi, electron_n = self.electron_engine.compute_equation(
@@ -145,6 +152,11 @@ class NewtonOrchestrator:
             (electron_phi, electron_n + source_dn, source_dp),
             (hole_phi, source_dn, hole_p + source_dp)
         ]
+        if impact_partials is not None:
+            # Generation enters both balances with the same minus sign.
+            for row in (1, 2):
+                blocks[row] = tuple(block - partial for block, partial in zip(blocks[row], impact_partials))
+
         return residual, row_scale, self._apply_chain_rule(state, blocks)
 
     def _apply_chain_rule(self, state, blocks):

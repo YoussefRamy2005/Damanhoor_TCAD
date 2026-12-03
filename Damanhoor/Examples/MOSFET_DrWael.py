@@ -173,7 +173,7 @@ if __name__ == "__main__":
     results_dir = os.path.join(script_dir, "Dr_Wael_results")
     os.makedirs(results_dir, exist_ok=True)
 
-    csv_path = os.path.join(results_dir, "MOSFET_Vd5_fldmob_NO_FVM.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_Vd5_fldmob_FULL_FVM.csv")
     pd.DataFrame({'Gate Voltage': voltages, 'Drain Current': currents}).to_csv(csv_path, index=False)
 
     final_state_gate_bias = Gate_bias[-1]['state_data']
@@ -185,7 +185,7 @@ if __name__ == "__main__":
 
     # Save the simulation data for future use
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    data_file = os.path.join(base_dir, "Dr_Wael/MOSFET_Vd5_fldmob_NO_FVM.dat")
+    data_file = os.path.join(base_dir, "Dr_Wael/MOSFET_Vd5_fldmob_FULL_FVM.dat")
 
     save_simulation(
         data_file,

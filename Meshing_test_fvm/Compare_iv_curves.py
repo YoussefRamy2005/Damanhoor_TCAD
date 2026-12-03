@@ -9,7 +9,7 @@ from Physics.constants import TERMINAL_CURRENT_UNITS, current_depth_factor
 """FIX THE IMPORTION ISSUE"""
 
 def read_iv_curve(filename, contact, reference_units, *, sweep_contact=None,
-                  electrode_order=("SOURCE", "DRAIN", "GATE", "BULK")):
+                  electrode_order=("SOURCE", "DRAIN", "GATE", "BULK"), reference_depth_um=None, select=None):
     """Read a named FVM terminal, two-column reference CSV, or TonyPlot data rows."""
 
     # Read the nonempty records and locate the current column for the selected terminal.
@@ -70,6 +70,24 @@ def read_iv_curve(filename, contact, reference_units, *, sweep_contact=None,
             voltage_index = electrodes.index(sweep_contact.upper())
 
         pairs = np.column_stack((voltage_columns[:, voltage_index], data[:, 3 * current_index + 2]))
+    elif len(header) > 2:
+        # Team length and bias families put fixed parameters before the measured columns.
+        current_name = f"{contact.title()} Current"
+        voltage_name = f"{sweep_contact.title()} Voltage" if sweep_contact else None
+        if current_name not in header or voltage_name not in header:
+            raise ValueError(f"Select the sweep and current electrodes for {header}.")
+
+        fixed = [key for key in header if key not in (voltage_name, current_name)]
+        selection = select or {}
+        if set(selection) - set(fixed):
+            raise ValueError(f"Select fixed columns from {fixed}.")
+
+        rows = [row for row in csv.DictReader(lines)
+                if all(np.isclose(float(row[key]), value, rtol=1e-10, atol=1e-14) for key, value in selection.items())]
+        if any(len({float(row[key]) for row in rows}) > 1 for key in fixed):
+            raise ValueError(f"Select one curve with --select for the varying columns in {fixed}.")
+
+        pairs = [(float(row[voltage_name]), float(row[current_name])) for row in rows]
     else:
 
         # Read a labeled current unit if the two-column file includes one.
@@ -84,7 +102,7 @@ def read_iv_curve(filename, contact, reference_units, *, sweep_contact=None,
 
             heading = header[1].lower().replace("µ", "u").replace("μ", "u")
 
-            for units in TERMINAL_CURRENT_UNITS:
+            for units in (*TERMINAL_CURRENT_UNITS, "A"):
                 if f"({units.lower()})" in heading:
                     reference_units = units
                     break
@@ -105,6 +123,11 @@ def read_iv_curve(filename, contact, reference_units, *, sweep_contact=None,
 
     # Normalize incoming currents to A/cm before converting them to the requested display unit.
     voltage, current = np.array(pairs).T
+    if reference_units == "A":
+        if reference_depth_um is None or not np.isfinite(reference_depth_um) or reference_depth_um <= 0:
+            raise ValueError("Total current in A requires a positive --reference-depth-um.")
+        return voltage, current / (reference_depth_um * 1e-4)
+
     return voltage, current / current_depth_factor(reference_units)
 
 
@@ -116,14 +139,22 @@ def main(argv=None):
     parser.add_argument("--sweep-contact", help="Voltage electrode to use or check against the file's label.")
     parser.add_argument("--electrode-order", nargs="+", default=("SOURCE", "DRAIN", "GATE", "BULK"),
                         help="TonyPlot electrode order for a device with a different terminal layout.")
-    parser.add_argument("--reference-units", choices=TERMINAL_CURRENT_UNITS, default="A/um",
+    parser.add_argument("--reference-units", choices=(*TERMINAL_CURRENT_UNITS, "A"), default="A/um",
                         help="Units for reference files without a current-unit label.")
+    parser.add_argument("--reference-depth-um", type=float, help="Out-of-plane depth for total-current inputs in A.")
+    parser.add_argument("--select", action="append", default=[], metavar="COLUMN=VALUE",
+                        help="Select a fixed bias or channel length in a combined FDM CSV.")
     parser.add_argument("--plot-units", choices=TERMINAL_CURRENT_UNITS, default="A/um")
     parser.add_argument("--xlabel", default="Applied voltage (V)")
     parser.add_argument("--log", action="store_true")
     parser.add_argument("--save", type=Path)
     parser.add_argument("--no-show", action="store_true")
     args = parser.parse_args(argv)
+
+    try:
+        selection = dict((key, float(value)) for key, value in (item.rsplit("=", 1) for item in args.select))
+    except ValueError:
+        parser.error("--select requires COLUMN=VALUE with a numeric value.")
 
     # A headless run needs file paths. An interactive run can ask for them through the file picker.
     if not args.files and args.no_show:
@@ -163,7 +194,8 @@ def main(argv=None):
     for filename, name in zip(args.files, names):
         try:
             voltage, current = read_iv_curve(filename, args.contact, args.reference_units,
-                                            sweep_contact=args.sweep_contact, electrode_order=args.electrode_order)
+                                            sweep_contact=args.sweep_contact, electrode_order=args.electrode_order,
+                                            reference_depth_um=args.reference_depth_um, select=selection)
         except (OSError, ValueError) as error:
             plt.close(fig)
             parser.error(str(error))

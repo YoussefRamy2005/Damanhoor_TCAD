@@ -9,8 +9,8 @@ def calculate_bandgap(temperature, *, varshni=True, passler=False):
         # Use the Pässler expression from the team/ATLAS model. Subtract the
         # correction at room temperature so EG_300 keeps its stated meaning.
         alpha, theta, exponent = silicon.PASSLER
-        reference = (1 + (600.0 / theta) ** (1 / exponent)) ** exponent
-        correction = (1 + (2 * temperature / theta) ** (1 / exponent)) ** exponent
+        reference = (1 + (600.0 / theta) ** exponent) ** (1 / exponent)
+        correction = (1 + (2 * temperature / theta) ** exponent) ** (1 / exponent)
         return silicon.EG_300 + alpha * theta * (reference - correction) / 2
 
     # Measure the Varshni temperature correction relative to 300 K as well.

@@ -16,13 +16,14 @@ DEFAULT_CARRIER_TOLERANCE = 1e-9
 class ContinuityEngine:
     """Assembles and solves finite-volume carrier transport for the Gummel solver."""
 
-    def __init__(self, physics_engine=None, edge_nodes=None):
+    def __init__(self, physics_engine=None, edge_nodes=None, impact=None):
         self.physics_engine = physics_engine
+        self.impact = impact
 
         # Reuse the prepared edge endpoints when they are supplied by the transport engine.
         self.edge_nodes = edge_nodes
 
-    def solve_electrons(self, state, electron_coefficients, thermal_voltage):
+    def solve_electrons(self, state, electron_coefficients, thermal_voltage, generation=None):
         """Return the electron densities at the current potential."""
 
         mesher = state.mesher
@@ -31,9 +32,9 @@ class ContinuityEngine:
         # density fixed.
         electron_matrix = self._assemble_electron_matrix(mesher, state.potential, electron_coefficients, thermal_voltage,
                                                          bandgap_shift=state.bandgap_shift)
-        return self._solve_carrier_system(state, electron_matrix, state.n_bc, state.p, state.schottky_n)
+        return self._solve_carrier_system(state, electron_matrix, state.n_bc, state.p, state.schottky_n, generation)
 
-    def solve_holes(self, state, hole_coefficients, thermal_voltage):
+    def solve_holes(self, state, hole_coefficients, thermal_voltage, generation=None):
         """Return the hole densities at the current potential."""
 
         mesher = state.mesher
@@ -41,7 +42,7 @@ class ContinuityEngine:
         # Assemble the hole edges and use the current electron density for the recombination term.
         hole_matrix = self._assemble_hole_matrix(mesher, state.potential, hole_coefficients, thermal_voltage,
                                                  bandgap_shift=state.bandgap_shift)
-        return self._solve_carrier_system(state, hole_matrix, state.p_bc, state.n, state.schottky_p)
+        return self._solve_carrier_system(state, hole_matrix, state.p_bc, state.n, state.schottky_p, generation)
 
     def calculate_edge_flows(self, state, coefficients, thermal_voltage, carrier_type):
         """Return the active edges, their endpoints and oriented particle flows per unit depth."""
@@ -108,6 +109,10 @@ class ContinuityEngine:
             factor = self.physics_engine.get_integrated_recombination_factor(state)
             recombination = factor * (state.n * state.p - intrinsic ** 2)
 
+        if self.impact is not None:
+            generation, _ = self.impact.evaluate(state, electron_coefficients, hole_coefficients)
+            recombination -= generation
+
         errors = []
 
         for carrier_type, coefficients, densities, boundary, exchange in (
@@ -144,7 +149,7 @@ class ContinuityEngine:
 
         return tuple(errors)
 
-    def _solve_carrier_system(self, state, carrier_matrix, prescribed_densities, opposite_densities, exchange):
+    def _solve_carrier_system(self, state, carrier_matrix, prescribed_densities, opposite_densities, exchange, generation):
         mesher = state.mesher
 
         # A source-free semiconductor needs a reservoir to set the carrier scale.
@@ -167,6 +172,9 @@ class ContinuityEngine:
             if np.any(factor):
                 carrier_matrix = carrier_matrix + diags(factor * opposite_densities, format="csr")
                 right_hand_side += factor * self.physics_engine.get_intrinsic_density(state) ** 2
+
+        if generation is not None:
+            right_hand_side += generation
 
         # Stamp the fixed densities after assembling transport and the source terms.
         matrix, rhs = self._apply_carrier_boundary_conditions(mesher, carrier_matrix, right_hand_side, prescribed_densities)
@@ -290,15 +298,16 @@ class ContinuityEngine:
 
         # Use opposite electrostatic signs for the two carriers. Apply the local band-edge
         # difference before dividing by VT.
-        voltage_difference = potential[node_2] - potential[node_1]
+        delta_phi = potential[node_2] - potential[node_1]
+        delta_shift = 0.0 if bandgap_shift is None else bandgap_shift[node_2] - bandgap_shift[node_1]
 
         if carrier_type == "electron":
-            voltage_difference = -voltage_difference
+            argument = (-delta_phi - delta_shift) / thermal_voltage
+        elif carrier_type == "hole":
+            argument = (delta_phi - delta_shift) / thermal_voltage
+        else:
+            raise ValueError(f"Unknown carrier type '{carrier_type}'.")
 
-        if bandgap_shift is not None:
-            voltage_difference -= bandgap_shift[node_2] - bandgap_shift[node_1]
-
-        argument = voltage_difference / thermal_voltage
         return active, node_1, node_2, coefficients, argument
 
     def _apply_carrier_boundary_conditions(self, mesher, carrier_matrix, right_hand_side, prescribed_densities):

@@ -1,7 +1,7 @@
 import math
 from numbers import Integral
 
-from Physics.physical_models.doping import gaussian_lengths
+from Physics.physical_models.doping import gaussian_concentration, gaussian_lengths
 
 
 class DeviceManager:
@@ -41,7 +41,7 @@ class DeviceManager:
 
     def add_doping_region(self, doping_type, concentration, x_min=None, x_max=None, y_min=None, y_max=None,
                           *, region_id=None, profile="UNIFORM", char=None, junc=None, ratio_lat=0.7,
-                          bulk_conc=None, direction="Y"):
+                          bulk_conc=None, direction="Y", lat_char=None):
         """Define uniform doping or a Gaussian implant, with concentrations in cm^-3."""
 
         # A region tag describes a whole material region or limits a Gaussian implant.
@@ -57,6 +57,19 @@ class DeviceManager:
             raise ValueError(f"Doping refers to undefined region ID {region_id}.")
 
         # Uniform box doping has area. A Gaussian peak window can be a surface line.
+        direction = direction.upper()
+        if direction not in ("X", "Y"):
+            raise ValueError("The implant direction must be X or Y.")
+
+        # Coordinate decks may omit the lateral bounds and use a surface peak.
+        if region_id is None and self.x_lines and self.y_lines:
+            x_min = self.x_lines[0] if x_min is None else x_min
+            y_min = self.y_lines[0] if y_min is None else y_min
+            if x_max is None:
+                x_max = x_min if profile == "GAUSSIAN" and direction == "X" else self.x_lines[-1]
+            if y_max is None:
+                y_max = y_min if profile == "GAUSSIAN" and direction == "Y" else self.y_lines[-1]
+
         bounds = (x_min, x_max, y_min, y_max)
 
         if region_id is None or profile == "GAUSSIAN":
@@ -100,15 +113,52 @@ class DeviceManager:
             if concentration == 0:
                 raise ValueError("A Gaussian implant requires a positive peak concentration.")
 
+            plateau = (y_min, y_max) if direction == "Y" else (x_min, x_max)
+            if junc is not None:
+                if not math.isfinite(junc):
+                    raise ValueError("The Gaussian junction coordinate must be finite.")
+                doping.update(junc=junc, direction=direction)
+
+            if junc is not None and char is None and bulk_conc is None:
+                x = (x_min + x_max) / 2 if direction == "Y" else junc
+                y = junc if direction == "Y" else (y_min + y_max) / 2
+                bulk_conc = self._opposite_doping_at(x, y, doping_type, region_id)
+
             doping["x_char"], doping["y_char"] = gaussian_lengths(
-                abs(concentration), char, junc, bulk_conc, ratio_lat, direction
+                abs(concentration), char, junc, bulk_conc, ratio_lat, direction,
+                plateau=plateau, lat_char=lat_char
             )
 
         self.doping_regions.append(doping)
 
+    def _opposite_doping_at(self, x, y, implant_type, region_id):
+        """Sum existing opposite-species profiles at the requested junction."""
+        background = 0.0
+        for profile in self.doping_regions:
+            if profile["type"] == implant_type:
+                continue
+
+            tag = profile.get("region_id")
+            if tag is not None:
+                if region_id is not None and tag != region_id:
+                    continue
+                if region_id is None:
+                    region = next(region for region in self.regions if region["id"] == tag)
+                    if region["x_min"] is None:
+                        raise ValueError("Supply bulk_conc or an implant region_id for tagged background doping.")
+                    if not (region["x_min"] <= x <= region["x_max"] and region["y_min"] <= y <= region["y_max"]):
+                        continue
+
+            if profile["profile"] == "GAUSSIAN":
+                background += gaussian_concentration(x, y, profile)
+            elif tag is not None or (profile["x_min"] <= x <= profile["x_max"] and profile["y_min"] <= y <= profile["y_max"]):
+                background += abs(profile["concentration"])
+
+        return background
+
     def add_contact(self, name, location=None, start_pos=None, end_pos=None, contact_type="OHMIC",
                     work_function=None, *, segment=None, x_min=None, x_max=None, y_min=None, y_max=None,
-                    potential_offset=0.0):
+                    potential_offset=0.0, barrier_height=None, v_surf_n=None, v_surf_p=None):
         """Define a contact by mesh edge tags, by two endpoints, or by a rectangular side."""
 
         ##### Will perfrom a cleanup and I'll make it only xmin, xmax, ymin, ymax.\
@@ -127,8 +177,23 @@ class DeviceManager:
             raise ValueError("contact_type must be 'OHMIC', 'SCHOTTKY', or 'GATE'.")
 
         # A Schottky terminal needs a metal work function. A potential offset belongs to the gate model.
-        if contact_type == "SCHOTTKY" and (work_function is None or not math.isfinite(work_function)):
-            raise ValueError("A Schottky contact requires a finite work function.")
+        if work_function is not None and not math.isfinite(work_function):
+            raise ValueError("The metal work function must be finite.")
+        if barrier_height is not None and (contact_type != "SCHOTTKY" or not math.isfinite(barrier_height)):
+            raise ValueError("A barrier height in eV applies only to Schottky contacts.")
+        if contact_type == "GATE" and work_function is not None and potential_offset != 0:
+            raise ValueError("Specify either the gate work function or its potential offset.")
+
+        velocities = {}
+        for key, value in (("v_surf_n", v_surf_n), ("v_surf_p", v_surf_p)):
+            if value is not None:
+                try:
+                    velocity = float(value)
+                except (ValueError, TypeError) as error:
+                    raise ValueError(f"{key} requires a finite nonnegative velocity in cm/s.") from error
+                if contact_type != "SCHOTTKY" or not math.isfinite(velocity) or velocity < 0:
+                    raise ValueError(f"{key} requires a Schottky contact and a finite nonnegative velocity.")
+                velocities[key] = velocity
 
         if not math.isfinite(potential_offset) or (contact_type != "GATE" and potential_offset != 0):
             raise ValueError("A finite potential offset can only be assigned to a gate.")
@@ -140,7 +205,9 @@ class DeviceManager:
             "voltage": 0.0,  # Default applied voltage in V
             "type": contact_type,
             "work_function": work_function,
-            "potential_offset": potential_offset
+            "potential_offset": potential_offset,
+            "barrier_height": barrier_height,
+            **velocities
         }
 
         # The reference decks give the limits of a horizontal or vertical contact.

@@ -130,8 +130,12 @@ class DeviceMesher(DeviceManager, MeshGenerator, GridManager, MeshHelper, Proper
 
         for triangle_id, (triangle, region_id) in enumerate(zip(triangles, region_ids)):
 
-            if region_id not in known_regions:
+            if not isinstance(region_id, Integral) or region_id not in known_regions:
                 raise ValueError(f"Triangle {triangle_id} uses undefined region ID {region_id}.")
+
+            triangle = tuple(triangle)
+            if not all(isinstance(node_id, Integral) for node_id in triangle):
+                raise ValueError(f"Triangle {triangle_id} must use integer node IDs.")
 
             try:
                 corners = [node_indices[node_id] for node_id in triangle]
@@ -167,8 +171,14 @@ class DeviceMesher(DeviceManager, MeshGenerator, GridManager, MeshHelper, Proper
 
         if contact_edges is not None:
             try:
-                dense_contacts = {name: [tuple(node_indices[node_id] for node_id in edge) for edge in edges]
-                                  for name, edges in contact_edges.items()}
+                dense_contacts = {}
+                for name, edges in contact_edges.items():
+                    dense_contacts[name] = []
+                    for edge in edges:
+                        edge = tuple(edge)
+                        if len(edge) != 2 or not all(isinstance(node, Integral) for node in edge):
+                            raise ValueError(f"Contact '{name}' requires pairs of integer node IDs.")
+                        dense_contacts[name].append(tuple(node_indices[node] for node in edge))
             except KeyError as error:
                 raise ValueError(f"A contact edge refers to unknown node {error.args[0]}.") from error
 

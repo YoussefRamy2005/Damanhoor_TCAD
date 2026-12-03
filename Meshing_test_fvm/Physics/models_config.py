@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from Physics.materials import silicon
+
 
 @dataclass(frozen=True)
 class PhysicsConfig:
@@ -36,5 +38,10 @@ class PhysicsConfig:
     surface_velocity_n: float = 1e3  # cm/s
     surface_velocity_p: float = 1e3  # cm/s
 
-    # Compatibility with team decks that explicitly disable impact ionization
+    # Cartesian Chynoweth generation from silicon field and particle-flux components
     linear_impact_ionization: bool = False
+
+    # Keep the metal-contact material reference with saved physics settings.
+    electron_affinity: float = silicon.ELECTRON_AFFINITY  # eV
+    richardson_n: float = silicon.RICHARDSON_N            # A/(cm^2 K^2)
+    richardson_p: float = silicon.RICHARDSON_P

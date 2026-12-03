@@ -24,9 +24,9 @@ KLAASSEN = (6.92e-3, 1.3e17, 0.5)
 SLOTBOOM = (9.0e-3, 1.0e17, 0.5)
 
 # Schottky-Mott barrier and effective Richardson constants for silicon.
-ELECTRON_AFFINITY = 4.05  # eV
-RICHARDSON_N = 112.0  # A/(cm^2 K^2)
-RICHARDSON_P = 32.0
+ELECTRON_AFFINITY = 4.17  # eV
+RICHARDSON_N = 110.0  # A/(cm^2 K^2)
+RICHARDSON_P = 30.0
 
 # Arora low-field parameters. Mobilities are in cm^2/(V s).
 ARORA_N = {"mu1": 88.0, "mu2": 1252.0, "alpha": -0.57, "beta": -2.33, "gamma": 2.546, "N_crit": 1.432e17}
@@ -40,3 +40,7 @@ VELOCITY_TEMPERATURE = 600.0  # K
 # Use separate exponents for electron and hole velocity saturation.
 FIELD_BETA_N = 2.0
 FIELD_BETA_P = 1.0
+
+# Chynoweth prefactor (cm^-1) and critical field (V/cm) from the reference silicon model.
+IMPACT_N = (7.03e5, 1.231e6)
+IMPACT_P = (1.582e6, 2.036e6)
