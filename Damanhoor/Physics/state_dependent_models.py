@@ -18,26 +18,34 @@ class StateDependentModels:
         self.config = config
         self.physics_engine = PhysicsEngine(config)
         
-        # Reverse-engineer unscaled physical low-field mobilities on semiconductor edges
-        # so Caughey-Thomas uses true mu_low_Si before applying the FVM semi_fraction.
+        # Store per-side FVM weights and unscaled low-field mobilities so Caughey-Thomas
+        # is evaluated on each sub-control volume before FVM averaging.
         initial_VT = constants.SimState.VT
 
-        self.semi_frac_x = getattr(adapter, 'edge_semi_frac_x', np.ones_like(adapter.Dn_x))
-        mask_x = self.semi_frac_x > 0
-        # self.semi_frac_x = np.ones_like(adapter.Dn_x) 
-        self.mu_n_x_low = np.divide(adapter.Dn_x / initial_VT, self.semi_frac_x, out=np.zeros_like(adapter.Dn_x), where=mask_x)
-        self.mu_p_x_low = np.divide(adapter.Dp_x / initial_VT, self.semi_frac_x, out=np.zeros_like(adapter.Dp_x), where=mask_x)
+        if hasattr(adapter, 'fvm_w1_x'):
+            self.w1_x, self.w2_x = adapter.fvm_w1_x, adapter.fvm_w2_x
+            self.mu_n1_x, self.mu_n2_x = adapter.fvm_mu_n1_x, adapter.fvm_mu_n2_x
+            self.mu_p1_x, self.mu_p2_x = adapter.fvm_mu_p1_x, adapter.fvm_mu_p2_x
+        else:
+            self.w1_x = np.ones_like(adapter.Dn_x)
+            self.w2_x = np.zeros_like(adapter.Dn_x)
+            self.mu_n1_x, self.mu_n2_x = adapter.Dn_x / initial_VT, np.zeros_like(adapter.Dn_x)
+            self.mu_p1_x, self.mu_p2_x = adapter.Dp_x / initial_VT, np.zeros_like(adapter.Dp_x)
 
         if adapter.Ny > 1:
-            self.semi_frac_y = getattr(adapter, 'edge_semi_frac_y', np.ones_like(adapter.Dn_y))
-            # self.semi_frac_y = np.ones_like(adapter.Dn_y) 
-            mask_y = self.semi_frac_y > 0
-            self.mu_n_y_low = np.divide(adapter.Dn_y / initial_VT, self.semi_frac_y, out=np.zeros_like(adapter.Dn_y), where=mask_y)
-            self.mu_p_y_low = np.divide(adapter.Dp_y / initial_VT, self.semi_frac_y, out=np.zeros_like(adapter.Dp_y), where=mask_y)
+            if hasattr(adapter, 'fvm_w1_y'):
+                self.w1_y, self.w2_y = adapter.fvm_w1_y, adapter.fvm_w2_y
+                self.mu_n1_y, self.mu_n2_y = adapter.fvm_mu_n1_y, adapter.fvm_mu_n2_y
+                self.mu_p1_y, self.mu_p2_y = adapter.fvm_mu_p1_y, adapter.fvm_mu_p2_y
+            else:
+                self.w1_y = np.ones_like(adapter.Dn_y)
+                self.w2_y = np.zeros_like(adapter.Dn_y)
+                self.mu_n1_y, self.mu_n2_y = adapter.Dn_y / initial_VT, np.zeros_like(adapter.Dn_y)
+                self.mu_p1_y, self.mu_p2_y = adapter.Dp_y / initial_VT, np.zeros_like(adapter.Dp_y)
         else:
-            self.semi_frac_y = None
-            self.mu_n_y_low = None
-            self.mu_p_y_low = None
+            self.w1_y = self.w2_y = None
+            self.mu_n1_y = self.mu_n2_y = None
+            self.mu_p1_y = self.mu_p2_y = None
 
     def update_all_state_dependent_models(self, phi,n,p):
         """
@@ -66,16 +74,28 @@ class StateDependentModels:
         else:
             E_y = 0
 
-        # 2. Update Mobilities using Caughey-Thomas, then apply FVM interface fraction
-        mu_n_x = self.physics_engine.get_field_dependent_mobility(self.mu_n_x_low, E_x, carrier_type='n') * self.semi_frac_x
-        mu_p_x = self.physics_engine.get_field_dependent_mobility(self.mu_p_x_low, E_x, carrier_type='p') * self.semi_frac_x
+        # 2. Update Mobilities per sub-control volume using Caughey-Thomas, then FVM-average
+        mu_n_x = (
+            self.w1_x * self.physics_engine.get_field_dependent_mobility(self.mu_n1_x, E_x, carrier_type='n')
+            + self.w2_x * self.physics_engine.get_field_dependent_mobility(self.mu_n2_x, E_x, carrier_type='n')
+        )
+        mu_p_x = (
+            self.w1_x * self.physics_engine.get_field_dependent_mobility(self.mu_p1_x, E_x, carrier_type='p')
+            + self.w2_x * self.physics_engine.get_field_dependent_mobility(self.mu_p2_x, E_x, carrier_type='p')
+        )
 
         if self.state.Ny > 1:
-            mu_n_y = self.physics_engine.get_field_dependent_mobility(self.mu_n_y_low, E_y, carrier_type='n') * self.semi_frac_y
-            mu_p_y = self.physics_engine.get_field_dependent_mobility(self.mu_p_y_low, E_y, carrier_type='p') * self.semi_frac_y
+            mu_n_y = (
+                self.w1_y * self.physics_engine.get_field_dependent_mobility(self.mu_n1_y, E_y, carrier_type='n')
+                + self.w2_y * self.physics_engine.get_field_dependent_mobility(self.mu_n2_y, E_y, carrier_type='n')
+            )
+            mu_p_y = (
+                self.w1_y * self.physics_engine.get_field_dependent_mobility(self.mu_p1_y, E_y, carrier_type='p')
+                + self.w2_y * self.physics_engine.get_field_dependent_mobility(self.mu_p2_y, E_y, carrier_type='p')
+            )
         else:
-            mu_n_y = self.mu_n_y_low
-            mu_p_y = self.mu_p_y_low
+            mu_n_y = None
+            mu_p_y = None
 
         # 3. Convert back to Diffusivities using the dynamic Thermal Voltage (Supports Temp Sweep)
         current_VT = constants.SimState.VT

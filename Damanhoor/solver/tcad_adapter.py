@@ -45,8 +45,18 @@ class TCADDataAdapter:
         self.Dp_y =         np.zeros(self.N_unk-self.Nx)
         self.eps_x =        np.zeros(self.N_unk-1)
         self.eps_y =        np.zeros(self.N_unk-self.Nx)
-        self.edge_semi_frac_x = np.ones(self.N_unk-1)
-        self.edge_semi_frac_y = np.ones(self.N_unk-self.Nx)
+        self.fvm_w1_x =     np.ones(self.N_unk-1)
+        self.fvm_w2_x =     np.zeros(self.N_unk-1)
+        self.fvm_mu_n1_x =  np.zeros(self.N_unk-1)
+        self.fvm_mu_n2_x =  np.zeros(self.N_unk-1)
+        self.fvm_mu_p1_x =  np.zeros(self.N_unk-1)
+        self.fvm_mu_p2_x =  np.zeros(self.N_unk-1)
+        self.fvm_w1_y =     np.ones(self.N_unk-self.Nx)
+        self.fvm_w2_y =     np.zeros(self.N_unk-self.Nx)
+        self.fvm_mu_n1_y =  np.zeros(self.N_unk-self.Nx)
+        self.fvm_mu_n2_y =  np.zeros(self.N_unk-self.Nx)
+        self.fvm_mu_p1_y =  np.zeros(self.N_unk-self.Nx)
+        self.fvm_mu_p2_y =  np.zeros(self.N_unk-self.Nx)
 
 
         self.semi_fvm_fraction = mesher_obj.semi_fvm_fraction if hasattr(mesher_obj, 'semi_fvm_fraction') else [1.0] * self.N_unk
@@ -144,14 +154,24 @@ class TCADDataAdapter:
                 self.eps_x[idx1] = edge.eff_epsilon
                 self.Dn_x[idx1] = edge.eff_Dn
                 self.Dp_x[idx1] = edge.eff_Dp
-                self.edge_semi_frac_x[idx1] = edge.semi_fraction
+                self.fvm_w1_x[idx1] = edge.fvm_w1
+                self.fvm_w2_x[idx1] = edge.fvm_w2
+                self.fvm_mu_n1_x[idx1] = edge.fvm_mu_n1
+                self.fvm_mu_n2_x[idx1] = edge.fvm_mu_n2
+                self.fvm_mu_p1_x[idx1] = edge.fvm_mu_p1
+                self.fvm_mu_p2_x[idx1] = edge.fvm_mu_p2
                 counter_x+=1
             else:
                 # Map to Y-direction staggered arrays
                 self.eps_y[idx1] = edge.eff_epsilon
                 self.Dn_y[idx1] = edge.eff_Dn
                 self.Dp_y[idx1] = edge.eff_Dp    
-                self.edge_semi_frac_y[idx1] = edge.semi_fraction
+                self.fvm_w1_y[idx1] = edge.fvm_w1
+                self.fvm_w2_y[idx1] = edge.fvm_w2
+                self.fvm_mu_n1_y[idx1] = edge.fvm_mu_n1
+                self.fvm_mu_n2_y[idx1] = edge.fvm_mu_n2
+                self.fvm_mu_p1_y[idx1] = edge.fvm_mu_p1
+                self.fvm_mu_p2_y[idx1] = edge.fvm_mu_p2
                 counter_y+=1
 
         # print("Nx: %d Ny: %d Nunk: %d counter_x = %d counter_y = %d", self.Nx, self.Ny, self.N_unk, counter_x , counter_y)
