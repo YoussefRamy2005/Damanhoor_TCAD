@@ -271,7 +271,7 @@ class DCSweep:
         currents = []
 
         # Assumed device width in the out-of-plane direction
-        z_width_um = 1.0
+        z_width_um = 14.0                   #############CHANGED from 1.0
         z_width_cm = z_width_um * 1e-4
 
         # Get the requested contact
