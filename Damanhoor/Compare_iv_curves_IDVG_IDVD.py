@@ -9,7 +9,7 @@ import mplcursors
 
 # Set True to use a logarithmic current axis.
 # In logarithmic mode, zero-current points are omitted because log(0) is undefined.
-log_plot = False
+log_plot = True
 
 
 def select_files(title):
@@ -223,7 +223,7 @@ def plot_iv_comparison(file_paths):
         except Exception as error:
             print(f"Error reading {filename}: {error}")
 
-    ax.set_xlabel("Gate Voltage (V) for ID-VG; Drain Voltage (V) for ID-VD",
+    ax.set_xlabel("Gate Voltage (V) for ID-VG",
                   fontsize=12, fontweight="bold")
 
     if log_plot:

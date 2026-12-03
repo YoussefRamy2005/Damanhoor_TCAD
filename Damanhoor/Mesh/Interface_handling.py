@@ -45,6 +45,9 @@ class InterfaceHandler:
                     node.eff_N_D = sum(node.N_D[k] * node.sub_cv[k] for k in semi_keys) / total_cv_area
                     node.eff_N_A = sum(node.N_A[k] * node.sub_cv[k] for k in semi_keys) / total_cv_area
                     node.eff_doping = node.eff_N_D - node.eff_N_A
+
+                    node.contact_ND = sum(node.N_D[k] * node.sub_cv[k] for k in semi_keys) / semi_cv_area
+                    node.contact_NA = sum(node.N_A[k] * node.sub_cv[k] for k in semi_keys) / semi_cv_area
                     
                     # Determine divisor for Physics (Degrade mobility if OXIDE is present)
                     categories = {MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] for reg in node.region_name.values()}
@@ -73,6 +76,9 @@ class InterfaceHandler:
                     node.eff_Dn = 0.0
                     node.eff_Dp = 0.0
 
+                    node.contact_ND = 0.0
+                    node.contact_NA = 0.0
+
             else:
                 cat = MaterialDB.PROPS.get(node.region_name, {'category': 'UNKNOWN'})['category']
                 if cat == 'SEMICONDUCTOR':
@@ -86,6 +92,9 @@ class InterfaceHandler:
                     node.eff_mobility_p = float(node.mobility_p)
                     node.eff_Dn = float(node.Dn)
                     node.eff_Dp = float(node.Dp)
+
+                    node.contact_ND = float(node.N_D)
+                    node.contact_NA = float(node.N_A)
                 else:
                     node.eff_N_D = 0.0
                     node.eff_N_A = 0.0
@@ -98,6 +107,9 @@ class InterfaceHandler:
                     node.eff_Dn = 0.0
                     node.eff_Dp = 0.0
 
+                    node.contact_ND = 0.0
+                    node.contact_NA = 0.0
+
             # Store final numbers for downstream plotting/solvers
             node.N_D = node.eff_N_D
             node.N_A = node.eff_N_A
@@ -109,6 +121,9 @@ class InterfaceHandler:
             node.mobility_p = node.eff_mobility_p
             node.Dn = node.eff_Dn
             node.Dp = node.eff_Dp
+
+            node.contact_ND = node.contact_ND
+            node.contact_NA = node.contact_NA
 
             # 4. Append the calculated fraction to the mesh array
             self.mesh.semi_fvm_fraction.append(current_semi_fvm_fraction)
@@ -147,11 +162,13 @@ class InterfaceHandler:
                     edge.eff_mobility_p = sum(edge.edge_mobility_p[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
                     edge.eff_Dn = sum(edge.edge_Dn[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
                     edge.eff_Dp = sum(edge.edge_Dp[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
+                    edge.semi_fraction = semi_edge_cv / total_edge_cv
                 else:
                     edge.eff_mobility_n = 0.0
                     edge.eff_mobility_p = 0.0
                     edge.eff_Dn = 0.0
                     edge.eff_Dp = 0.0
+                    edge.semi_fraction = 0.0
             else:
                 cat = MaterialDB.PROPS.get(edge.edge_material, {'category': 'UNKNOWN'})['category']
                 if cat == 'SEMICONDUCTOR':
@@ -159,11 +176,13 @@ class InterfaceHandler:
                     edge.eff_mobility_p = float(edge.edge_mobility_p)
                     edge.eff_Dn = float(edge.edge_Dn)
                     edge.eff_Dp = float(edge.edge_Dp)
+                    edge.semi_fraction = 1.0
                 else:
                     edge.eff_mobility_n = 0.0
                     edge.eff_mobility_p = 0.0
                     edge.eff_Dn = 0.0
                     edge.eff_Dp = 0.0
+                    edge.semi_fraction = 0.0
 
             edge.edge_mobility_n = edge.eff_mobility_n
             edge.edge_mobility_p = edge.eff_mobility_p

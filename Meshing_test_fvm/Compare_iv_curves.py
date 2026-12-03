@@ -1,0 +1,213 @@
+import argparse
+import csv
+from pathlib import Path
+
+import numpy as np
+
+from Physics.constants import TERMINAL_CURRENT_UNITS, current_depth_factor
+
+"""FIX THE IMPORTION ISSUE"""
+
+def read_iv_curve(filename, contact, reference_units, *, sweep_contact=None,
+                  electrode_order=("SOURCE", "DRAIN", "GATE", "BULK")):
+    """Read a named FVM terminal, two-column reference CSV, or TonyPlot data rows."""
+
+    # Read the nonempty records and locate the current column for the selected terminal.
+    columns = f"{contact.upper()} current (A/cm)"
+
+    with open(filename, encoding="utf-8-sig", newline="") as stream:
+        lines = [line.strip() for line in stream if line.strip()]
+
+    if not lines:
+        raise ValueError(f"No curve data in {filename}.")
+
+    # Detect detailed FVM tables before handling the text and two-column reference formats.
+    header = next(csv.reader(lines[:1]))
+
+    if "Sweep voltage (V)" in header:
+        # The FVM CSV already uses current per centimetre of device depth.
+        if columns not in header:
+            raise ValueError(f"{filename} does not contain {columns}.")
+
+        voltage_column = "Sweep voltage (V)" if sweep_contact is None else f"{sweep_contact.upper()} voltage (V)"
+
+        if voltage_column not in header:
+            raise ValueError(f"{filename} does not contain {voltage_column}.")
+
+        rows = csv.DictReader(lines)
+        pairs = [(float(row[voltage_column]), float(row[columns])) for row in rows]
+
+        if not pairs:
+            raise ValueError(f"No numeric voltage/current pairs in {filename}.")
+
+        return np.array(pairs).T
+
+    tonyplot_rows = [words[1:] for line in lines if (words := line.split())[0] == "d"]
+
+    if tonyplot_rows:
+        # TonyPlot writes one voltage, internal voltage and current triplet per
+        # electrode. Select voltage and current independently for I_D–V_G.
+        columns_per_row = len(tonyplot_rows[0])
+
+        if not columns_per_row or columns_per_row % 3 or any(len(row) != columns_per_row for row in tonyplot_rows):
+            raise ValueError(f"Unexpected electrode columns in {filename}.")
+
+        data = np.array(tonyplot_rows, dtype=float)
+        count = columns_per_row // 3
+        electrodes = [name.upper() for name in electrode_order[:count]]
+
+        if (len(set(electrodes)) != count or contact.upper() not in electrodes
+                or (sweep_contact is not None and sweep_contact.upper() not in electrodes)):
+            raise ValueError(f"Check the TonyPlot electrode order for {filename}.")
+
+        voltage_columns = data[:, ::3]
+        current_index = electrodes.index(contact.upper())
+
+        # Use the electrode with the largest voltage span when the sweep terminal was omitted.
+        if sweep_contact is None:
+            voltage_index = int(np.argmax(np.ptp(voltage_columns, axis=0)))
+        else:
+            voltage_index = electrodes.index(sweep_contact.upper())
+
+        pairs = np.column_stack((voltage_columns[:, voltage_index], data[:, 3 * current_index + 2]))
+    else:
+
+        # Read a labeled current unit if the two-column file includes one.
+        if len(header) > 1:
+            # An export with one voltage column cannot supply a different terminal's voltage.
+            voltage_label = header[0].split("(", 1)[0].upper().split()
+            electrodes = {name.upper() for name in electrode_order} | {contact.upper()}
+
+            if (sweep_contact is not None and len(voltage_label) == 2 and voltage_label[1] == "VOLTAGE"
+                    and voltage_label[0] in electrodes and voltage_label[0] != sweep_contact.upper()):
+                raise ValueError(f"{filename} contains {voltage_label[0]} voltage. The requested axis is {sweep_contact.upper()}.")
+
+            heading = header[1].lower().replace("µ", "u").replace("μ", "u")
+
+            for units in TERMINAL_CURRENT_UNITS:
+                if f"({units.lower()})" in heading:
+                    reference_units = units
+                    break
+
+        # Treat the first row as an optional header and require numeric values on the remaining
+        # rows.
+        pairs = []
+
+        for index, row in enumerate(csv.reader(lines)):
+            try:
+                pairs.append((float(row[0]), float(row[1])))
+            except (ValueError, IndexError):
+                if index != 0:
+                    raise ValueError(f"Invalid voltage or current at data line {index + 1} in {filename}.")
+
+    if len(pairs) == 0:
+        raise ValueError(f"No numeric voltage/current pairs in {filename}.")
+
+    # Normalize incoming currents to A/cm before converting them to the requested display unit.
+    voltage, current = np.array(pairs).T
+    return voltage, current / current_depth_factor(reference_units)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Compare terminal curves from FVM and reference files.")
+    parser.add_argument("files", nargs="*", type=Path)
+    parser.add_argument("--labels", nargs="+", help="Legend label for each input file.")
+    parser.add_argument("--contact", default="DRAIN")
+    parser.add_argument("--sweep-contact", help="Voltage electrode to use or check against the file's label.")
+    parser.add_argument("--electrode-order", nargs="+", default=("SOURCE", "DRAIN", "GATE", "BULK"),
+                        help="TonyPlot electrode order for a device with a different terminal layout.")
+    parser.add_argument("--reference-units", choices=TERMINAL_CURRENT_UNITS, default="A/um",
+                        help="Units for reference files without a current-unit label.")
+    parser.add_argument("--plot-units", choices=TERMINAL_CURRENT_UNITS, default="A/um")
+    parser.add_argument("--xlabel", default="Applied voltage (V)")
+    parser.add_argument("--log", action="store_true")
+    parser.add_argument("--save", type=Path)
+    parser.add_argument("--no-show", action="store_true")
+    args = parser.parse_args(argv)
+
+    # A headless run needs file paths. An interactive run can ask for them through the file picker.
+    if not args.files and args.no_show:
+        parser.error("Specify input paths for a headless comparison.")
+
+    if not args.files:
+        from tkinter import Tk, filedialog
+        window = Tk()
+        window.withdraw()
+
+        try:
+            args.files = [Path(path) for path in filedialog.askopenfilenames(
+                title="Select I–V curves", filetypes=(("Data files", "*.csv *.log *.dat"), ("All files", "*.*"))
+            )]
+        finally:
+            window.destroy()
+
+        if not args.files:
+            return
+
+    if args.labels is not None and len(args.labels) != len(args.files):
+        parser.error("Provide one legend label per input file.")
+
+    import matplotlib.pyplot as plt
+
+    if args.no_show:
+        plt.switch_backend("Agg")
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    # Apply the same display conversion to every curve, whatever units its input file used.
+    output_scale = current_depth_factor(args.plot_units)
+    output_units = args.plot_units.replace("um", "µm")
+    has_positive_points = False
+    names = [filename.name for filename in args.files] if args.labels is None else args.labels
+
+    for filename, name in zip(args.files, names):
+        try:
+            voltage, current = read_iv_curve(filename, args.contact, args.reference_units,
+                                            sweep_contact=args.sweep_contact, electrode_order=args.electrode_order)
+        except (OSError, ValueError) as error:
+            plt.close(fig)
+            parser.error(str(error))
+
+        current *= output_scale
+        has_positive_points |= np.any(current != 0)
+
+        if args.log:
+            current = np.where(current != 0, np.abs(current), np.nan)
+
+        ax.plot(voltage, current, "o-", markersize=3, label=name, picker=5)
+
+    # Use a logarithmic axis only when at least one plotted current has nonzero magnitude.
+    if args.log and has_positive_points:
+        ax.set_yscale("log")
+    elif args.log:
+        ax.text(0.5, 0.5, "All selected curves have zero current.", transform=ax.transAxes, ha="center")
+
+    current_label = "|Current|" if args.log else "Current"
+    ax.set(xlabel=args.xlabel, ylabel=f"{current_label} ({output_units})", title="I–V comparison")
+    ax.grid(alpha=0.25)
+    ax.legend()
+
+    # A click displays the exact plotted point and its source.
+    def annotate(event):
+        line = event.artist
+        index = event.ind[0]
+        x, y = line.get_xdata()[index], line.get_ydata()[index]
+        ax.annotate(f"{line.get_label()}\n{x:.4g} V, {y:.4g} {output_units}", (x, y), xytext=(6, 6),
+                    textcoords="offset points", bbox={"facecolor": "white", "alpha": 0.85})
+        fig.canvas.draw_idle()
+
+    fig.canvas.mpl_connect("pick_event", annotate)
+
+    # Save the comparison figure to a file when an output path was provided.
+    if args.save:
+        args.save.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(args.save, dpi=160)
+
+    if not args.no_show:
+        plt.show()
+
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    main()

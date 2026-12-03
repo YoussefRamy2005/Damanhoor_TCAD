@@ -84,6 +84,11 @@ class Node:
     eff_tau_p: float = 0.0
     ############################
 
+    # Doping on node for contact boubndary conditions
+    contact_ND: float = 0
+    contact_NA: float = 0
+
+
 @dataclass
 class Element:
     id: int 
@@ -129,6 +134,7 @@ class Edge:
     eff_mobility_p: float = 0.0
     eff_Dn: float = 0.0
     eff_Dp: float = 0.0
+    semi_fraction: float = 1.0
     #########################
 
 class MeshGenerator:
