@@ -41,11 +41,11 @@ if __name__ == "__main__":
         linear_impact_ionization = False,
         
         # Bandgap Temperature Dependence
-        Eg_universal_model_temperature_dependence = True, 
+        Eg_universal_model_temperature_dependence = False, 
         Eg_Passler_model_temperature_dependence = False, 
 
         # Density of States Temperature Dependence
-        DOS_temperature_dependence = True,
+        DOS_temperature_dependence = False,
         
         # Bandgap Narrowing Models
         bgn_KLAASSEN = False,

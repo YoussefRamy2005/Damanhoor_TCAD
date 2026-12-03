@@ -15,13 +15,13 @@ class ContinuityEngine:
         self.Current_Density_Engine = CurrentDensityEngine()
         self.q = constants.q
 
-    def _apply_dirichlet_carriers(self, A, b, state, bnd_dict):
-        """Applies Dirichlet boundary conditions (fixed concentrations) at the contacts."""
+    def _apply_dirichlet_carriers(self, A, b, state, carrier):
+        """Stamp the fixed contact densities after the oxide equations."""
         A_lil = A.tolil()
-        for idx in state.bnd_nodes:
+        for idx in state.ohmic_nodes:
             A_lil.rows[idx] = [idx]
             A_lil.data[idx] = [1.0]
-            b[idx] = bnd_dict[idx]
+        b[state.ohmic_nodes] = getattr(state, f'ohmic_{carrier}_bnd')
         return A_lil.tocsr(), b
 
     def _oxide_carrier_equation(self, A, b, state, RHS=0.0):
@@ -96,6 +96,12 @@ class ContinuityEngine:
         main_diag_n += generation_main_diag
         b_n += generation_b
 
+        # 5b. Schottky Thermionic-Emission Boundary Condition
+        if len(getattr(state, 'schottky_nodes', ())) > 0:
+            s_idx = state.schottky_nodes
+            main_diag_n[s_idx] += self.q * state.schottky_s_n
+            b_n[s_idx] += self.q * state.schottky_s_n * state.schottky_n_bnd
+
         # 6. Sparse Matrix Construction
         I_idx = np.concatenate([np.arange(state.N_unk), np.arange(state.N_unk-1), np.arange(1, state.N_unk), np.arange(state.N_unk-state.Nx), np.arange(state.Nx, state.N_unk)])
         J_idx = np.concatenate([np.arange(state.N_unk), np.arange(1, state.N_unk), np.arange(state.N_unk-1), np.arange(state.Nx, state.N_unk), np.arange(state.N_unk-state.Nx)])
@@ -105,7 +111,7 @@ class ContinuityEngine:
 
         # 7. Apply Boundaries and Solve
         A_n, b_n = self._oxide_carrier_equation(A_n, b_n, state, 0.0)
-        A_n, b_n = self._apply_dirichlet_carriers(A_n, b_n, state, state.n_bnd)
+        A_n, b_n = self._apply_dirichlet_carriers(A_n, b_n, state, 'n')
 
         n_new = spsolve(A_n, b_n)
 
@@ -175,6 +181,12 @@ class ContinuityEngine:
         main_diag_p += generation_main_diag
         b_p += generation_b
 
+        # 5b. Schottky Thermionic-Emission Boundary Condition
+        if len(getattr(state, 'schottky_nodes', ())) > 0:
+            s_idx = state.schottky_nodes
+            main_diag_p[s_idx] += self.q * state.schottky_s_p
+            b_p[s_idx] += self.q * state.schottky_s_p * state.schottky_p_bnd
+
         # 6. Sparse Matrix Construction
         I_idx = np.concatenate([np.arange(state.N_unk), np.arange(state.N_unk-1), np.arange(1, state.N_unk), np.arange(state.N_unk-state.Nx), np.arange(state.Nx, state.N_unk)])
         J_idx = np.concatenate([np.arange(state.N_unk), np.arange(1, state.N_unk), np.arange(state.N_unk-1), np.arange(state.Nx, state.N_unk), np.arange(state.N_unk-state.Nx)])
@@ -184,7 +196,7 @@ class ContinuityEngine:
 
         # 7. Apply Boundaries and Solve
         A_p, b_p = self._oxide_carrier_equation(A_p, b_p, state, 0.0)
-        A_p, b_p = self._apply_dirichlet_carriers(A_p, b_p, state, state.p_bnd)
+        A_p, b_p = self._apply_dirichlet_carriers(A_p, b_p, state, 'p')
 
         p_new = spsolve(A_p, b_p)
 
