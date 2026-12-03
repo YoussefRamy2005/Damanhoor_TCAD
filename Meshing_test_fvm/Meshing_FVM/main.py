@@ -27,6 +27,9 @@ def main(argv=None):
     parser.add_argument("--setup-steps", type=int, help="Number of steps in the fixed-terminal ramp.")
     parser.add_argument("--drain-voltage", type=float, help="Final drain voltage in a MOSFET example.")
     parser.add_argument("--drain-steps", type=int, help="Number of steps in the MOSFET drain sweep.")
+    parser.add_argument("--channel-length", type=float, help="MOSFET gate length in micrometres.")
+    parser.add_argument("--bulk-voltage", type=float, help="MOSFET substrate bias held during measurement.")
+    parser.add_argument("--impact-ionization", action="store_true", help="Enable impact generation in pn-reference.")
     parser.add_argument("--mesh-scale", type=float, default=1.0, help="Scale the example mesh spacing.")
     parser.add_argument("--current-units", choices=TERMINAL_CURRENT_UNITS, default="A/um",
                         help="Units for the console totals and I–V plots (default A/um).")
@@ -41,6 +44,11 @@ def main(argv=None):
     log_options.add_argument("--quiet", dest="verbose", action="store_false", help="Print the bias summary only.")
     parser.set_defaults(verbose=True)
     args = parser.parse_args(argv)
+
+    if args.impact_ionization and args.device != "pn-reference":
+        parser.error("--impact-ionization applies to pn-reference.")
+    if not args.device.startswith("mosfet") and (args.channel_length is not None or args.bulk_voltage is not None):
+        parser.error("--channel-length and --bulk-voltage require a MOSFET example.")
 
     # Apply the drain options to the drain sweep in either MOSFET example.
     if args.device.startswith("mosfet"):
@@ -107,6 +115,10 @@ def run_example(args):
         _print_sweep_plan("Setup", setup_contact, setup_voltage, settings[f"{setup_terminal}_steps"])
         _print_sweep_plan("Measurement", swept_contact, stop_voltage, settings[f"{swept_terminal}_steps"])
 
+        if args.channel_length is not None:
+            settings["channel_length"] = args.channel_length
+        if args.bulk_voltage is not None:
+            settings["bulk_voltage"] = args.bulk_voltage
         mesher, setup_points, results = runner(**settings, mesh_scale=args.mesh_scale, verbose=args.verbose)
         current_contact = "DRAIN"
 
@@ -135,7 +147,8 @@ def run_example(args):
             if args.structured is None and mesher.x_lines:
                 print("Using the coordinate grid because the optional irregular example is disabled.")
         else:
-            mesher, results = runner(stop_voltage, steps, mesh_scale=args.mesh_scale, verbose=args.verbose)
+            options = {"impact_ionization": True} if args.impact_ionization else {}
+            mesher, results = runner(stop_voltage, steps, mesh_scale=args.mesh_scale, verbose=args.verbose, **options)
 
         current_contact = swept_contact
 
@@ -173,6 +186,8 @@ def run_example(args):
     if depth_axis:
         # The reference deck includes both a channel and a source vertical cut.
         metadata.update(MOSFET_CUTLINES)
+        if args.channel_length is not None:
+            metadata.update(channel_length_um=args.channel_length, cut_x=(1.0 + args.channel_length / 2, 0.5))
 
     # Keep the latest converged run available even when no plot or export was requested.
     latest_run = save_latest_run(mesher, results, metadata)

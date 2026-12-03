@@ -103,6 +103,7 @@ def save_sweep_states(filename, mesher, results, metadata=None):
     np.savez_compressed(
         filename,
         metadata_json=json.dumps({} if metadata is None else metadata, default=_json_number),
+        model_revision=2,
         physics_json=json.dumps(asdict(config) if config is not None else None, default=_json_number),
         doping_profiles_json=json.dumps(mesher.doping_regions, default=_json_number),
         points_um=[(node["x"], node["y"]) for node in mesher.nodes],
@@ -118,6 +119,8 @@ def save_sweep_states(filename, mesher, results, metadata=None):
         contact_edges=np.asarray(contact_edges, dtype=int).reshape(-1, 2),
         edge_contacts=edge_contacts, contact_names=contacts,
         contact_types=[contact["type"] for contact in mesher.contacts],
+        contact_options_json=json.dumps([{key: contact[key] for key in ("barrier_height", "v_surf_n", "v_surf_p")
+                                          if contact.get(key) is not None} for contact in mesher.contacts]),
         contact_default_voltages_v=[contact["voltage"] for contact in mesher.contacts],
         contact_offsets_v=[contact.get("potential_offset", 0) for contact in mesher.contacts],
         contact_work_functions_ev=[np.nan if contact["work_function"] is None else contact["work_function"]
@@ -187,9 +190,14 @@ def load_simulation(filename, physics_config=None):
         defaults = (_saved_array(data, "contact_default_voltages_v", contact_shape)
                     if "contact_default_voltages_v" in data else np.zeros(contact_shape))
 
-        for name, kind, offset, work_function, default_voltage in zip(contact_names, kinds, offsets, work_functions, defaults):
+        contact_options = (json.loads(str(data["contact_options_json"])) if "contact_options_json" in data
+                           else [{} for name in contact_names])
+        for name, kind, offset, work_function, default_voltage, options in zip(
+                contact_names, kinds, offsets, work_functions, defaults, contact_options, strict=True):
+            if kind == "GATE" and "model_revision" not in data:
+                work_function = np.nan  # Historical gates used only the stored voltage offset.
             mesher.add_contact(name, contact_type=str(kind), potential_offset=float(offset),
-                               work_function=None if np.isnan(work_function) else float(work_function))
+                               work_function=None if np.isnan(work_function) else float(work_function), **options)
             mesher.set_contact_voltage(name, float(default_voltage))
 
         # Reject invalid row indices before NumPy can wrap a negative index to the end of the mesh.
@@ -235,10 +243,17 @@ def load_simulation(filename, physics_config=None):
         physics_issue = None
 
         if physics_config is None and saved_config is not None:
-            if saved_config.get("linear_impact_ionization"):
-                physics_issue = "This archive used impact ionization, which is disabled in the current solver."
+            legacy = "model_revision" not in data
+            if legacy and saved_config.get("linear_impact_ionization"):
+                physics_issue = "This archive used a historical impact ionization model."
+            elif (legacy and saved_config.get("temperature", 300) != 300
+                  and (saved_config.get("Eg_Passler_model_temperature_dependence")
+                       or not saved_config.get("doping_dependent_mobility"))):
+                physics_issue = "This archive predates the correction to temperature-dependent material properties."
             else:
                 saved_config.pop("impact_driving_field", None)
+                if legacy and "SCHOTTKY" in kinds:
+                    saved_config.update(electron_affinity=4.05, richardson_n=112.0, richardson_p=32.0)
                 physics_config = PhysicsConfig(**saved_config)
 
         metadata = json.loads(str(data["metadata_json"])) if "metadata_json" in data else {}
@@ -253,7 +268,9 @@ def load_simulation(filename, physics_config=None):
         if physics is not None:
             template.bandgap_shift = physics.carrier_potential_shift(template)
             boundary_manager = BoundaryManager(mesher, physics.intrinsic_concentration, physics.temperature,
-                                               density_of_states=physics.density_of_states)
+                                               density_of_states=physics.density_of_states,
+                                               electron_affinity=physics_config.electron_affinity,
+                                               richardson=(physics_config.richardson_n, physics_config.richardson_p))
 
         # Restore boundary targets as well as the raw arrays so a reloaded
         # operating point can be used for terminal calculations or continuation.

@@ -10,9 +10,11 @@ from DC_Suite.DC_Sweep import DCSweep
 from Meshing_FVM.Device_Mesher import DeviceMesher
 from Physics.models_config import PhysicsConfig
 from Physics.physics_engine import PhysicsEngine
+from Plot.save_data import save_iv_csv, save_sweep_csv
 
 
 def build_mosfet_mesh(mesh_scale=1.0, *, oxide_thickness=0.05, body_doping=1e15,
+                      channel_length=3.0, implant_concentration=1e19,
                       x_min_spacing=0.005, oxide_spacing=0.001, y_min_spacing=0.001, y_max_spacing=0.2):
     """Build the team's four-terminal NMOS on the graded triangular grid."""
 
@@ -20,10 +22,13 @@ def build_mosfet_mesh(mesh_scale=1.0, *, oxide_thickness=0.05, body_doping=1e15,
         raise ValueError("Mesh scale must be finite and positive.")
 
     # Device dimensions in µm. Positive y points down into the substrate.
-    width = 5.0
+    if not math.isfinite(channel_length) or channel_length <= 0:
+        raise ValueError("The channel length must be finite and positive.")
+
+    width = 2.0 + channel_length
     body_depth = 1.5
     oxide_surface = -oxide_thickness
-    source_end, drain_start = 1.0, 4.0
+    source_end, drain_start = 1.0, 1.0 + channel_length
     junction_depth = 0.2
 
     mesher = DeviceMesher()
@@ -70,8 +75,8 @@ def build_mosfet_mesh(mesh_scale=1.0, *, oxide_thickness=0.05, body_doping=1e15,
 
     # The two uniform donor implants add to the P-type background.
     mesher.add_doping_region("P", body_doping, 0.0, width, 0.0, body_depth)
-    mesher.add_doping_region("N", 1e19, 0.0, source_end, 0.0, junction_depth)
-    mesher.add_doping_region("N", 1e19, drain_start, width, 0.0, junction_depth)
+    mesher.add_doping_region("N", implant_concentration, 0.0, source_end, 0.0, junction_depth)
+    mesher.add_doping_region("N", implant_concentration, drain_start, width, 0.0, junction_depth)
 
     # =========================================================
     # 3. Contact edges and mesh construction
@@ -91,8 +96,9 @@ def build_mosfet_mesh(mesh_scale=1.0, *, oxide_thickness=0.05, body_doping=1e15,
 
 
 # The command-line example uses these voltages and step counts unless you pass overrides.
-def run_mosfet(drain_voltage=0.4, gate_voltage=4.0, drain_steps=4, gate_steps=40, *,
-               mesh_scale=1.0, solving_method="GUMMEL_NEWTON", config=None, verbose=False):
+def run_mosfet(drain_voltage=4, gate_voltage=2.0, drain_steps=4, gate_steps=40, *,
+               mesh_scale=1.0, solving_method="NEWTON", config=None, verbose=False,
+               channel_length=3.0, bulk_voltage=0.0):
     """Bias the drain first, then obtain I_DV_G while holding that drain bias."""
 
     # Use the same active silicon models as the team's MOSFET example.
@@ -102,13 +108,15 @@ def run_mosfet(drain_voltage=0.4, gate_voltage=4.0, drain_steps=4, gate_steps=40
                                Eg_universal_model_temperature_dependence=False, DOS_temperature_dependence=False)
 
     # Use the same mesh for both stages of the bias sequence.
-    mesher = build_mosfet_mesh(mesh_scale)
+    mesher = build_mosfet_mesh(mesh_scale, channel_length=channel_length)
+    mesher.set_contact_voltage("BULK", bulk_voltage)
     return run_mosfet_sweeps(mesher, config, solving_method, ("DRAIN", drain_voltage, drain_steps),
                              ("GATE", gate_voltage, gate_steps), setup_cutbacks=8, verbose=verbose)
 
 
 def run_mosfet_sweeps(mesher, config, solving_method, setup, measurement, *, setup_cutbacks=4,
-                      return_partial=False, verbose=False):
+                      return_partial=False, verbose=False,
+                      output_dir=Path(__file__).resolve().parents[1] / "output"):
     """Ramp the first terminal, then hold it fixed for the second sweep."""
 
     # Reuse one sweep driver so the second ramp can start from the first ramp's solution.
@@ -128,6 +136,16 @@ def run_mosfet_sweeps(mesher, config, solving_method, setup, measurement, *, set
     final_setup = setup_points[-1]["state_data"]
     points = sweeper.run_sweep(sweep_contact, 0.0, sweep_voltage, sweep_steps, initial_state=final_setup,
                                return_partial=return_partial, verbose=verbose)
+
+    # Save CSV outputs for both the setup ramp and the measurement sweep.
+    if output_dir is not None:
+        output_path = Path(output_dir)
+        output_path.mkdir(parents=True, exist_ok=True)
+        if setup_points:
+            save_sweep_csv(output_path / f"mosfet_{setup_contact.lower()}_setup.csv", setup_points)
+        if points:
+            save_sweep_csv(output_path / "mosfet_sweep.csv", points)
+            save_iv_csv(output_path / "mosfet_iv.csv", points, sweep_contact, "DRAIN", current_units="A/um")
 
     # Return the two histories separately for plotting and export.
     return mesher, setup_points, points

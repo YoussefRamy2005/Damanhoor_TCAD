@@ -39,9 +39,6 @@ class PhysicsEngine:
         if any(not math.isfinite(value) or value < 0 for value in velocities):
             raise ValueError("Surface recombination velocities must be finite and nonnegative.")
 
-        if self.config.linear_impact_ionization:
-            raise ValueError("Impact ionization is unavailable in this solver.")
-
         # Use one silicon band reference for equilibrium, contacts and transport.
         self.bandgap = calculate_bandgap(self.temperature, varshni=self.config.Eg_universal_model_temperature_dependence,
                                         passler=self.config.Eg_Passler_model_temperature_dependence)
@@ -53,7 +50,7 @@ class PhysicsEngine:
 
         # Keep a supplied intrinsic density. Otherwise compute it from the bandgap and densities of
         # states.
-        self.intrinsic_concentration = self.config.intrinsic_concentration  ###Look at this
+        self.intrinsic_concentration = self.config.intrinsic_concentration
 
         if self.intrinsic_concentration is None:
             self.intrinsic_concentration = dos_scale * math.sqrt(silicon.NC_300 * silicon.NV_300) * math.exp(
@@ -75,7 +72,7 @@ class PhysicsEngine:
         elif self.config.bgn_SLOOTBOOM:
             parameters = silicon.SLOTBOOM
 
-        return calculate_bandgap_narrowing(state.total_impurity, parameters) / 2  ## -->> Look into state
+        return calculate_bandgap_narrowing(state.total_impurity, parameters) / 2
 
     def get_intrinsic_density(self, state):
         """Return the local intrinsic concentration in cm^-3."""
@@ -103,17 +100,16 @@ class PhysicsEngine:
             triangle_id = element["id"]
             total_impurity = element["donor_concentration"] + element["acceptor_concentration"]
 
-            if not self.config.doping_dependent_mobility:
-                total_impurity = 0.0
+            if self.config.doping_dependent_mobility:
+                mu_n = calculate_low_field_mobility(total_impurity, self.temperature, "n")
+                mu_p = calculate_low_field_mobility(total_impurity, self.temperature, "p")
+            else:
+                # With Arora disabled, use the constant reference mobilities.
+                mu_n = silicon.ARORA_N["mu1"] + silicon.ARORA_N["mu2"]
+                mu_p = silicon.ARORA_P["mu1"] + silicon.ARORA_P["mu2"]
 
-            # Convert mobility to diffusivity with the Einstein relation unless a fixed value was
-            # supplied.
-            electron_diffusivities[triangle_id] = self.config.electron_diffusivity or (
-                self.thermal_voltage * calculate_low_field_mobility(total_impurity, self.temperature, "n")
-            )
-            hole_diffusivities[triangle_id] = self.config.hole_diffusivity or (
-                self.thermal_voltage * calculate_low_field_mobility(total_impurity, self.temperature, "p")
-            )
+            electron_diffusivities[triangle_id] = self.config.electron_diffusivity or self.thermal_voltage * mu_n
+            hole_diffusivities[triangle_id] = self.config.hole_diffusivity or self.thermal_voltage * mu_p
 
         return electron_diffusivities, hole_diffusivities
 

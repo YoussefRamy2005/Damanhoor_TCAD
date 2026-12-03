@@ -85,7 +85,7 @@ def run_biased_pn_junction(structured=None, v_stop=0.100, num_steps=4, *, mesh_s
     return mesher, results
 
 
-def run_pn_reference(v_stop=-20.0, num_steps=200, *, mesh_scale=1.0, verbose=False):
+def run_pn_reference(v_stop=-20.0, num_steps=200, *, mesh_scale=1.0, verbose=False, impact_ionization=False):
     """Run the team's reverse-bias diode with bandgap narrowing and SRH."""
 
     # The device is 10 µm long and 1 µm high. Fit the abrupt junction
@@ -106,7 +106,8 @@ def run_pn_reference(v_stop=-20.0, num_steps=200, *, mesh_scale=1.0, verbose=Fal
     mesher.build_mesh()
 
     # Use the reference mobility, SRH and bandgap-narrowing settings for reverse bias.
-    config = PhysicsConfig(doping_dependent_mobility=True, con_srh_recombination=True, bgn_KLAASSEN=True)
+    config = PhysicsConfig(doping_dependent_mobility=True, con_srh_recombination=True, bgn_KLAASSEN=True,
+                           linear_impact_ionization=impact_ionization)
     sweep = DCSweep(mesher, PhysicsEngine(config), solving_method="NEWTON", solving_variable="LOGARITHMIC")
     # Allow any inserted cutback points in addition to the requested voltage list.
     results = sweep.run_sweep("ANODE", 0.0, v_stop, num_steps, max_steps=2 * num_steps + 1, guess_strategy="FIRST_ORDER",

@@ -2,16 +2,20 @@ import math
 
 """SHDEED PLEASE CHECK THIS --> you can see the gaussian doping defined in the Device_Manager file line 42 :)"""
 
-def gaussian_lengths(peak, char, junc, bulk_conc, ratio_lat, direction):
+def gaussian_lengths(peak, char, junc, bulk_conc, ratio_lat, direction, *, plateau=(0.0, 0.0), lat_char=None):
     """Return the Gaussian decay lengths along x and y, in µm."""
 
     # At the junction depth the implant equals the specified background.
     if char is None and junc is not None:
-        if bulk_conc is None or not 0 < bulk_conc < peak or not math.isfinite(junc) or junc <= 0:
-            raise ValueError("Junction depth requires positive depth and 0 < bulk_conc < peak concentration.")
+        if not math.isfinite(junc) or bulk_conc is None or not 0 < bulk_conc < peak:
+            raise ValueError("A junction coordinate requires 0 < bulk_conc < peak concentration.")
 
-        # Invert the Gaussian tail at the junction depth to obtain its decay length.
-        char = junc / math.sqrt(math.log(peak) - math.log(bulk_conc))
+        # Measure from the nearest plateau edge in the implant direction.
+        distance = max(plateau[0] - junc, junc - plateau[1])
+        if distance <= 0:
+            raise ValueError("The junction must lie outside the Gaussian peak window.")
+
+        char = distance / math.sqrt(math.log(peak) - math.log(bulk_conc))
 
     if char is None:
         char = 0.05  # Same default decay length as the FDM profile
@@ -24,11 +28,15 @@ def gaussian_lengths(peak, char, junc, bulk_conc, ratio_lat, direction):
     # direction.
     direction = direction.upper()
 
+    lateral = char * ratio_lat if lat_char is None else lat_char
+    if not math.isfinite(lateral) or lateral < 0:
+        raise ValueError("The lateral Gaussian length must be finite and nonnegative.")
+
     if direction == "Y":
-        return char * ratio_lat, char
+        return lateral, char
 
     if direction == "X":
-        return char, char * ratio_lat
+        return char, lateral
 
     raise ValueError("Gaussian implant direction must be 'X' or 'Y'.")
 

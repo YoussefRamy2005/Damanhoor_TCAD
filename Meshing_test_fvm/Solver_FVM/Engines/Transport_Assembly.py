@@ -60,13 +60,14 @@ class EdgeTransport:
         if field_dependent and (np.shape(potential) != (self.num_nodes,) or not np.all(np.isfinite(potential))):
             raise ValueError("Field-dependent mobility requires a finite potential at each node.")
 
-        # Use the oriented voltage drop per centimetre for the field-dependent mobility law.
+        # Mobility uses the magnitude of the field parallel to the primal edge.
         lengths_cm = self.lengths * UM_TO_CM
 
         if field_dependent:
             left, right = self.endpoints.T
-            edge_field = (potential[right] - potential[left]) / lengths_cm
-            side_field = edge_field[self.side_edges]
+            # Use +grad(phi) so the returned slope differentiates the right-minus-left voltage.
+            potential_gradient = (potential[right] - potential[left]) / lengths_cm
+            side_gradient = potential_gradient[self.side_edges]
 
         coefficients, slopes = [], []
 
@@ -74,7 +75,7 @@ class EdgeTransport:
             side_slope = np.zeros_like(diffusivity) if linearize else None
 
             if field_dependent:
-                diffusivity, side_slope = physics_engine.get_field_diffusivity_and_slope(diffusivity, side_field, carrier)
+                diffusivity, side_slope = physics_engine.get_field_diffusivity_and_slope(diffusivity, side_gradient, carrier)
 
             # Sum D*dual_length over both semiconductor sides. A negative
             # total would make the SG stencil non-monotone on this edge.

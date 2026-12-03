@@ -10,7 +10,9 @@ from Physics.materials import silicon
 class BoundaryManager:
     """Apply silicon ohmic and thermionic contact models and dielectric gates."""
 
-    def __init__(self, mesher, intrinsic_concentration, temperature=300.0, *, density_of_states=None):
+    def __init__(self, mesher, intrinsic_concentration, temperature=300.0, *, density_of_states=None,
+                 electron_affinity=silicon.ELECTRON_AFFINITY,
+                 richardson=(silicon.RICHARDSON_N, silicon.RICHARDSON_P)):
 
         # Keep the mesh, silicon parameters and temperature used to build terminal targets.
         self.mesher = mesher
@@ -29,6 +31,10 @@ class BoundaryManager:
             density_of_states = (silicon.NC_300 * scale, silicon.NV_300 * scale)
 
         self.density_of_states = density_of_states
+        if not all(math.isfinite(value) and value > 0 for value in (*density_of_states, *richardson, electron_affinity)):
+            raise ValueError("Contact material parameters must be finite and positive.")
+        self.electron_affinity = electron_affinity
+        self.richardson_n, self.richardson_p = richardson
 
     def apply_bias(self, state, voltages=None):
         """Set the contact targets in the state using applied voltages in V."""
@@ -98,7 +104,12 @@ class BoundaryManager:
 
                 if contact_type == "GATE":
                     # This target is the electrostatic voltage on the dielectric boundary
-                    potential_bc[node_id] = applied_voltage + contact.get("potential_offset", 0.0)
+                    offset = contact.get("potential_offset", 0.0)
+                    if contact.get("work_function") is not None:
+                        nc, _ = self.density_of_states
+                        offset = (self.electron_affinity - contact["work_function"]
+                                  + self.thermal_voltage * math.log(nc / self.intrinsic_concentration))
+                    potential_bc[node_id] = applied_voltage + offset
                     continue
 
                 # Check the semiconductor portion of the endpoint control volume before applying a
@@ -120,7 +131,7 @@ class BoundaryManager:
                     n0, p0 = self._ohmic_densities(state.net_doping[node_id], ni)
                     n_bc[node_id], p_bc[node_id] = n0, p0
                 else:
-                    n0, p0, speed_n, speed_p = self._thermionic_values(contact["work_function"], ni, shift)
+                    n0, p0, speed_n, speed_p = self._thermionic_values(contact, ni, shift)
                     schottky_n[node_id] = contact_length[node_id] * speed_n, n0
                     schottky_p[node_id] = contact_length[node_id] * speed_p, p0
 
@@ -142,6 +153,11 @@ class BoundaryManager:
         for node_id in potential_bc:
             state.potential[node_id] = potential_bc[node_id]
 
+        # Dielectric-only carrier rows have a fixed zero target, including in restarted Newton solves.
+        dielectric = state.semiconductor_area == 0
+        state.n[dielectric] = 0.0
+        state.p[dielectric] = 0.0
+
         for node_id in n_bc:
             state.n[node_id], state.p[node_id] = n_bc[node_id], p_bc[node_id]
 
@@ -155,11 +171,16 @@ class BoundaryManager:
         minority = (ni / majority) * ni
         return (majority, minority) if net_doping >= 0 else (minority, majority)
 
-    def _thermionic_values(self, work_function, ni, bandgap_shift):
+    def _thermionic_values(self, contact, ni, bandgap_shift):
         # The barrier fixes reference densities. The Richardson law gives the
         # exchange velocities for carrier flux at the silicon boundary.
         nc, nv = self.density_of_states
-        barrier = work_function - silicon.ELECTRON_AFFINITY - bandgap_shift
+        # An explicit barrier is measured from the local conduction band.
+        # A metal work function refers to vacuum and follows the symmetric band shift.
+        barrier = contact.get("barrier_height")
+        if barrier is None:
+            work_function = contact.get("work_function")
+            barrier = 0.7 if work_function is None else work_function - self.electron_affinity - bandgap_shift
 
         # Use the electron barrier for the reservoir density and mass action for the corresponding
         # hole density.
@@ -176,6 +197,6 @@ class BoundaryManager:
 
         # The exchange rates use the full thermionic prefactor in cm/s.
         thermal_factor = self.temperature ** 2 / ELEMENTARY_CHARGE
-        speed_n = silicon.RICHARDSON_N * thermal_factor / nc
-        speed_p = silicon.RICHARDSON_P * thermal_factor / nv
-        return n0, p0, speed_n, speed_p
+        speed_n = self.richardson_n * thermal_factor / nc
+        speed_p = self.richardson_p * thermal_factor / nv
+        return n0, p0, contact.get("v_surf_n", speed_n), contact.get("v_surf_p", speed_p)

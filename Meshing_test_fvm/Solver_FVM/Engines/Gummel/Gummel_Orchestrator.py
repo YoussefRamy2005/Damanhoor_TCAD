@@ -5,6 +5,7 @@ import numpy as np
 from Solver_FVM.Engines.Gummel.Continuity_Engine import DEFAULT_CARRIER_TOLERANCE, ContinuityEngine
 from Solver_FVM.Engines.Gummel.Poisson_Engine import DEFAULT_CHARGE_TOLERANCE, PoissonEngine
 from Solver_FVM.Engines.Transport_Assembly import EdgeTransport
+from Solver_FVM.Engines.Impact_Ionization import ImpactIonization
 from Solver_FVM.Solver_Log import SolverLog
 
 
@@ -30,7 +31,11 @@ class GummelOrchestrator:
 
         # Cache the edge geometry and low-field SG coefficients for reuse at every bias.
         self.transport = EdgeTransport(state.mesher, electron_diffusivity, hole_diffusivity)
-        self.continuity_engine = ContinuityEngine(physics_engine, self.transport.endpoints)
+        self.impact = None
+        if physics_engine is not None and physics_engine.config.linear_impact_ionization:
+            self.impact = ImpactIonization(state.mesher, self.transport, self.thermal_voltage)
+
+        self.continuity_engine = ContinuityEngine(physics_engine, self.transport.endpoints, self.impact)
         self.electron_coefficients, self.hole_coefficients = self.transport.calculate()[:2]
 
     def get_transport_coefficients(self, potential):
@@ -85,13 +90,18 @@ class GummelOrchestrator:
 
             # Then solve both particle balances at the new potential.
             electron_coefficients, hole_coefficients = self.get_transport_coefficients(working_state.potential)
+            # Freeze one pair-generation source for both carrier solves in this iteration.
+            generation = None
+            if self.impact is not None:
+                generation, _ = self.impact.evaluate(working_state, electron_coefficients, hole_coefficients)
+
             working_state.n = self.continuity_engine.solve_electrons(
-                working_state, electron_coefficients, self.thermal_voltage
+                working_state, electron_coefficients, self.thermal_voltage, generation
             )
 
             # Use the freshly solved electron density in the hole balance.
             working_state.p = self.continuity_engine.solve_holes(
-                working_state, hole_coefficients, self.thermal_voltage
+                working_state, hole_coefficients, self.thermal_voltage, generation
             )
 
             if np.any(working_state.n[semiconductor_nodes] <= 0.0) or np.any(working_state.p[semiconductor_nodes] <= 0.0):
