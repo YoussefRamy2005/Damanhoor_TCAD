@@ -16,11 +16,17 @@ from Physics.physical_models.bandgap_narrowing import calculate_nie_node
 from Physics.physical_models.mobility import (
     calculate_node_Low_Field_mobility,
     calculate_field_dependent_mobility,
-    calculate_node_diffusion_coefficient
+    calculate_node_diffusion_coefficient,
+    calculate_carrier_temperature_dependent_mobility,
 )
 
 from Physics.physical_models.generation import (
-    calculate_impact_ionization
+    calculate_impact_ionization,
+    calculate_impact_ionization_carrier_temperature,
+)
+from Physics.physical_models.energy_balance import (
+    energy_relaxation_time,
+    energy_loss_rate,
 )
 
 from Physics.physical_models.recombination import (
@@ -30,6 +36,7 @@ from Physics.physical_models.recombination import (
     calculate_srh_recombination,
     calculate_direct_recombination,
     calculate_SRH_recombination_newton,
+    calculate_Auger_components_newton,
 )
 
 class PhysicsEngine:
@@ -126,7 +133,8 @@ class PhysicsEngine:
     def get_field_dependent_mobility(self, mu_low_field, E_field, carrier_type='n'):
         # Engine controls Field-Dependent Mobility flag
         if self.config.field_dependent_mobility:
-            return calculate_field_dependent_mobility(mu_low_field, E_field, carrier_type)
+            return calculate_field_dependent_mobility(mu_low_field, E_field, carrier_type,
+                                                      use_canali=self.config.canali_beta)
         else:
             return mu_low_field
 
@@ -203,6 +211,72 @@ class PhysicsEngine:
         return R_tot, dR_dn_tot, dR_dp_tot
 
 
+    # =====================================================================
+    # Hydrodynamic / Energy Balance model hooks (ATLAS Section 3.4)
+    # =====================================================================
+    @property
+    def ksn(self):
+        """Electron scattering-law exponent xi_n (ATLAS KSN)."""
+        return silicon.ksn if self.config.ksn is None else self.config.ksn
 
+    @property
+    def ksp(self):
+        """Hole scattering-law exponent xi_p (ATLAS KSP)."""
+        return silicon.ksp if self.config.ksp is None else self.config.ksp
 
-    
+    def is_hydrodynamic(self, carrier_type):
+        return self.config.hydrodynamic_electrons if carrier_type == 'n' else self.config.hydrodynamic_holes
+
+    def get_hd_mobility(self, mu_low_field, T_carrier, carrier_type='n'):
+        """
+        Edge mobility of a hydrodynamic carrier. With field_dependent_mobility
+        enabled, the velocity-saturation model is driven by the carrier
+        temperature (ATLAS EVSATMOD=0) instead of the local electric field.
+        Complex-step safe.
+        """
+        if self.config.field_dependent_mobility:
+            return calculate_carrier_temperature_dependent_mobility(
+                mu_low_field, T_carrier, carrier_type, use_canali=self.config.canali_beta)
+        return mu_low_field + 0.0 * T_carrier
+
+    def get_energy_relaxation_time(self, T_carrier, carrier_type='n'):
+        return energy_relaxation_time(T_carrier, carrier_type, self.config.energy_relaxation_model)
+
+    def get_energy_loss_rate(self, c, T_carrier, R_srh, G_ii, R_auger, carrier_type='n'):
+        """W_n / W_p of ATLAS Eqs. 3-158/3-159 in W/cm^3 (complex-step safe)."""
+        return energy_loss_rate(c, T_carrier, R_srh, G_ii, R_auger, carrier_type,
+                                model=self.config.energy_relaxation_model, Eg=self.Eg)
+
+    def get_hd_recombination(self, n, p, nie, tau_n, tau_p):
+        """
+        Recombination split into the channels required by the hydrodynamic
+        solver: SRH (enters both continuity and the 3/2 kT R_srh energy term)
+        and Auger per carrier (enters continuity and Eg*R^A energy terms).
+        Returns a dict of rates and their derivatives w.r.t. n and p.
+        """
+        z = np.zeros_like(n)
+        out = {'R_srh': z, 'dRsrh_dn': z, 'dRsrh_dp': z,
+               'R_aug_n': z, 'dRaugn_dn': z, 'dRaugn_dp': z,
+               'R_aug_p': z, 'dRaugp_dn': z, 'dRaugp_dp': z}
+        if self.config.con_srh_recombination or self.config.srh_recombination:
+            R, dRn, dRp = calculate_SRH_recombination_newton(n, p, nie, tau_n, tau_p)
+            out.update(R_srh=R, dRsrh_dn=dRn, dRsrh_dp=dRp)
+        if self.config.auger_recombination:
+            Rn, dRn_dn, dRn_dp, Rp, dRp_dn, dRp_dp = calculate_Auger_components_newton(n, p, nie)
+            out.update(R_aug_n=Rn, dRaugn_dn=dRn_dn, dRaugn_dp=dRn_dp,
+                       R_aug_p=Rp, dRaugp_dn=dRp_dn, dRaugp_dp=dRp_dp)
+        return out
+
+    def get_hd_impact_ionization(self, Tn, Tp, Jn_mag, Jp_mag, E_mag):
+        """
+        Impact ionization generation (G_n, G_p) in cm^-3 s^-1 for the
+        hydrodynamic solver. Toyabe carrier-temperature model for carriers whose
+        temperature is solved, local field model otherwise.
+        """
+        z = np.zeros_like(Tn)
+        if not self.config.linear_impact_ionization:
+            return z, z
+        use_Tn = self.config.hydrodynamic_electrons and self.config.toyabe_impact_ionization
+        use_Tp = self.config.hydrodynamic_holes and self.config.toyabe_impact_ionization
+        return calculate_impact_ionization_carrier_temperature(
+            Tn, Tp, Jn_mag, Jp_mag, E_mag, use_Tn=use_Tn, use_Tp=use_Tp)

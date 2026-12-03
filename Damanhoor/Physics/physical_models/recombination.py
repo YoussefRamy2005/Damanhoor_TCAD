@@ -86,3 +86,21 @@ def calculate_Auger_recombination_newton(n, p, nie):
     dR_dp = Cp * np_diff + auger_prefactor * n
     
     return R_aug, dR_dn, dR_dp
+
+def calculate_Auger_components_newton(n, p, nie):
+    """
+    Auger recombination split into the electron (Cn n (np - nie^2)) and hole
+    (Cp p (np - nie^2)) channels, with derivatives. Needed by the energy-loss
+    rates of the hydrodynamic model (ATLAS Eqs. 3-157..3-159: R_n^A, R_p^A).
+    Returns (R_n, dRn_dn, dRn_dp, R_p, dRp_dn, dRp_dp).
+    """
+    Cn = silicon.Cn_auger
+    Cp = silicon.Cp_auger
+    np_diff = n * p - nie**2
+    R_n = Cn * n * np_diff
+    R_p = Cp * p * np_diff
+    dRn_dn = Cn * (np_diff + n * p)
+    dRn_dp = Cn * n * n
+    dRp_dn = Cp * p * p
+    dRp_dp = Cp * (np_diff + n * p)
+    return R_n, dRn_dn, dRn_dp, R_p, dRp_dn, dRp_dp

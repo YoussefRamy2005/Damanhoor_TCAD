@@ -16,6 +16,12 @@ class PostProcessor:
         Currents are evaluated at the edges (midpoints) between nodes.
         Works seamlessly with non-uniform x and y grids.
         """
+        # Hydrodynamic / energy balance solutions: use the temperature-dependent
+        # generalized Scharfetter-Gummel fluxes that were solved for.
+        hd_assembler = getattr(state, 'hd_assembler', None)
+        if hd_assembler is not None:
+            return hd_assembler.edge_currents(state)
+
         # print("Calculating Carrier Currents...")
         
         VT = constants.SimState.VT    

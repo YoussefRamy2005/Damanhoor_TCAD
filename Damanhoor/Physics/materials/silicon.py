@@ -91,3 +91,50 @@ p_beta0, p_betaexp = 1.213, 0.17
 
 v_sat_n = 10349391.06  # cm/s
 v_sat_p = 10349391.06 # cm/s
+
+# =====================================================================
+# Energy Balance / Hydrodynamic Transport Parameters (ATLAS Section 3.4)
+# =====================================================================
+# Energy relaxation times used in the energy-loss rate W_n, W_p
+# (ATLAS Eqs. 3-158, 3-159 / Table 3-25: TAUREL.EL, TAUREL.HO)
+taurel_el = 4.0e-13   # s
+taurel_ho = 4.0e-13   # s
+
+# Relaxation times used in the carrier-temperature dependent mobility
+# (ATLAS Eqs. 3-347, 3-348 / Table 3-79: TAUMOB.EL, TAUMOB.HO)
+taumob_el = 2.5e-13   # s
+taumob_ho = 2.5e-13   # s
+
+# Scattering-law exponents xi_n, xi_p (ATLAS KSN, KSP, Eqs. 3-150..3-154)
+#   -1 -> Energy Balance model (ATLAS default)
+#    0 -> simplified Hydrodynamic model
+ksn = -1.0
+ksp = -1.0
+
+# Regularisation concentration for the energy-relaxation term (ATLAS CLIM.EB).
+# Where n << CLIM.EB the carrier temperature relaxes to the lattice temperature.
+clim_eb = 1.0e8       # cm^-3
+
+# Gonzalez energy relaxation time model (ATLAS Eqs. 3-164..3-166, Table 3-28, Si)
+GONZALEZ = {
+    'TAUN0': 1.0e-12,     # s
+    'TAUN1': -0.538e-12,  # s
+    'C0': 0.0,
+    'C1': 0.0015,
+    'C2': -0.09,
+    'C3': 0.17,
+    'TAUP0': 0.4e-12,     # s
+}
+
+# Toyabe carrier-temperature impact ionization (ATLAS Eqs. 3-486..3-491).
+# AN, BN, AP, BP default to the Selberherr AN1/BN1/AP1/BP1 values (Table 3-102).
+toyabe = {
+    'AN': 7.03e5,   # cm^-1
+    'BN': 1.231e6,  # V/cm
+    'AP': 6.71e5,   # cm^-1
+    'BP': 1.693e6,  # V/cm
+    # Energy relaxation lengths LREL = VSAT * TAUS (Eq. 3-490/3-491).
+    # None -> computed from the saturation velocity and taurel_el / taurel_ho.
+    'LREL_EL': None,  # cm
+    'LREL_HO': None,  # cm
+}

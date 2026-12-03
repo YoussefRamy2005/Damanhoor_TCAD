@@ -16,6 +16,10 @@ class GuessManager:
             'n'  : np.copy(converged_solution['n']),
             'p'  : np.copy(converged_solution['p'])
         }
+        # Carrier temperatures (hydrodynamic runs) are carried along unchanged
+        for key in ('Tn', 'Tp'):
+            if converged_solution.get(key) is not None:
+                safe_copy[key] = np.copy(converged_solution[key])
         self.history.append((voltage, safe_copy))
         
         if len(self.history) > self.max_history:
@@ -49,6 +53,12 @@ class GuessManager:
                 
         else: # ZERO_ORDER
             extrapolated_guess = zero_order_predictor(self.history)
+
+        # Carrier temperatures are not extrapolated: reuse the last converged ones
+        _, last_sol = self.history[-1]
+        for key in ('Tn', 'Tp'):
+            if key in last_sol:
+                extrapolated_guess[key] = np.copy(last_sol[key])
 
         # Inject the generated guess directly into the state object
         state.load_initial_guess(extrapolated_guess)
