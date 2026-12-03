@@ -66,7 +66,7 @@ class ElectronNewton:
     def _setup_boundary_and_oxide_masks(self, state):
         """Pre-computes boolean arrays for instant boundary wiping at C-speed."""
         self.ox_idx = state.oxide_idx
-        self.bnd_idx = state.bnd_nodes
+        self.bnd_idx = state.ohmic_nodes
         
         ox_rows = 3 * self.ox_idx + self.ROW_OFFSET
         bnd_rows = 3 * self.bnd_idx + self.ROW_OFFSET
@@ -196,6 +196,14 @@ class ElectronNewton:
         F_n -= generation_b
 
         # ========================================================
+        # 6b. Schottky Thermionic-Emission Boundary Condition
+        # ========================================================
+        if len(getattr(state, 'schottky_nodes', ())) > 0:
+            s_idx = state.schottky_nodes
+            F_n[s_idx] += self.q * state.schottky_s_n * (state.n[s_idx] - state.schottky_n_bnd)
+            dFn_dn_main[s_idx] += self.q * state.schottky_s_n
+
+        # ========================================================
         # 7. Variable Strategy Transformation (Chain Rule)
         # ========================================================
 
@@ -269,17 +277,7 @@ class ElectronNewton:
 
         # Update the residual equations for boundaries
         F_n[self.ox_idx] = 0.0
-
-
         F_n[self.bnd_idx] = 0.0
-        # if self.solving_variable == 'logarithmic':
-        #     F_n[self.bnd_idx] = np.log(state.n[self.bnd_idx] / state.n_bnd[self.bnd_idx])
-        # elif self.solving_variable == 'linear':
-        #     F_n[self.bnd_idx] = state.n[self.bnd_idx] - state.n_bnd[self.bnd_idx]
-        # elif self.solving_variable in ['quasi_fermi', 'slotboom']:
-        #     F_n[self.bnd_idx] = state.phi_n[self.bnd_idx] - state.applied_voltage[self.bnd_idx]
-
-
 
         # Flat, rigorous matrix package ready for the assembler
         return F_n, V_loc

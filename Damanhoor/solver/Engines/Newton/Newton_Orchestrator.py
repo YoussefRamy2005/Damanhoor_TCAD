@@ -1,6 +1,6 @@
 import numpy as np
 from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import MatrixRankWarning, spsolve
 
 from Physics import constants
 from Physics.state_dependent_models import StateDependentModels
@@ -100,6 +100,10 @@ class NewtonOrchestrator:
             F_sys[2::3] = F_p
             
             V_sys = np.concatenate([V_psi, V_n, V_p])
+            if not (np.isfinite(F_sys).all() and np.isfinite(V_sys).all()):
+                print("Newton failed: nonfinite residual or Jacobian.")
+                self.iterations_lim_reached = True
+                break
 
             J_sys = coo_matrix((V_sys, (self.I_global, self.J_global)), shape=(3*N, 3*N)).tocsr()
             
@@ -108,12 +112,16 @@ class NewtonOrchestrator:
 
             try:
                 dx = spsolve(J_sys, -F_sys)
-            except RuntimeError as e:
+            except (RuntimeError, MatrixRankWarning) as e:
                 print(f"Newton failed: Jacobian factorization error: {e}")
                 self.iterations_lim_reached = True
                 break
             
-            # 6. Extract Updates 
+            if not np.isfinite(dx).all():
+                print("Newton failed: nonfinite linear solve.")
+                self.iterations_lim_reached = True
+                break
+
             dx_phi = dx[0::3]
             dx_var_n = dx[1::3]
             dx_var_p = dx[2::3]
@@ -157,15 +165,23 @@ class NewtonOrchestrator:
 
 
 
-            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
-            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
+            # err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
+            # err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
+
+            if not (np.isfinite(phi_new).all() and np.isfinite(n_new).all() and np.isfinite(p_new).all()):
+                print("Newton failed: nonfinite trial state.")
+                self.iterations_lim_reached = True
+                break
+
+            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 1.0e10))
+            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 1.0e10))
 
 
-            if newton == 5:
-                p_rel = np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13)
-                idx = np.argmax(p_rel)
-                print(f"Worst p node: idx={idx}, (ix={idx % self.state.Nx}, iy={idx // self.state.Nx}), "
-                    f"p={p_curr[idx]:.3e}, dphi={dx_phi[idx]:.3e}, dphip={dx_var_p[idx]:.3e}")
+            # if newton == 5:
+            #     p_rel = np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13)
+            #     idx = np.argmax(p_rel)
+            #     print(f"Worst p node: idx={idx}, (ix={idx % self.state.Nx}, iy={idx // self.state.Nx}), "
+            #         f"p={p_curr[idx]:.3e}, dphi={dx_phi[idx]:.3e}, dphip={dx_var_p[idx]:.3e}")
 
     
             # ... (Proceed with print statements and tolerance checks)

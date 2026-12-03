@@ -36,7 +36,7 @@ def run_post_processing():
 
     data_file = os.path.join(
         base_dir,
-        "Dr_Wael/MOSFET_Vd01.dat"
+        "Dr_Wael/MOSFET_Vd5_gaussian.dat"
     )
 
 
@@ -110,8 +110,8 @@ def run_post_processing():
         mesher,
         final_state.n,
         final_state.p,
-        cut_axis='x',
-        cut_pos=0.5
+        cut_axis='y',
+        cut_pos=0.0
     )
 
 

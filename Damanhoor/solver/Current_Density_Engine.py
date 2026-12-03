@@ -1,6 +1,28 @@
 import numpy as np
+from Mesh.mesh_helper import validate_surface_velocity
 from solver.Mathematical_functions.Bernoulli import Bernoulli as B
 from Physics import constants
+
+
+def schottky_exchange_rates(state, contacts, defaults):
+    """Thermionic surface velocities scaled for the continuity equations."""
+    rates = []
+    for name, contact in contacts.items():
+        velocities = np.array(defaults, dtype=float)
+        for i, key in enumerate(('v_surf_n', 'v_surf_p')):
+            override = validate_surface_velocity(name, key, contact.get(key))
+            if override is not None:
+                velocities[i] = override
+        nodes = np.asarray(contact['nodes'], dtype=int)
+        nodes = nodes[state.semiconductor_mask[nodes]]
+        if nodes.size:
+            horizontal = contact.get('horizontal')
+            if horizontal is None:
+                horizontal = contact['x_max'] - contact['x_min'] >= contact['y_max'] - contact['y_min']
+            cv_x, cv_y = state.cv_x[nodes], state.cv_y[nodes]
+            width = cv_x if horizontal else cv_y
+            rates.append(velocities[:, None] * width / (cv_x * cv_y))
+    return np.concatenate(rates, axis=1) if rates else np.empty((2, 0))
 
 
 class CurrentDensityEngine:

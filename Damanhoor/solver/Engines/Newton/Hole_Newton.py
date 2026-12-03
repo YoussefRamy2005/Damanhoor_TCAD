@@ -54,7 +54,7 @@ class HoleNewton:
 
     def _setup_boundary_and_oxide_masks(self, state):
         self.ox_idx = state.oxide_idx
-        self.bnd_idx = state.bnd_nodes
+        self.bnd_idx = state.ohmic_nodes
         
         ox_rows = 3 * self.ox_idx + self.ROW_OFFSET
         bnd_rows = 3 * self.bnd_idx + self.ROW_OFFSET
@@ -159,7 +159,11 @@ class HoleNewton:
 
         F_p -= generation_b
 
-
+        # 6b. Schottky Thermionic-Emission Boundary Condition
+        if len(getattr(state, 'schottky_nodes', ())) > 0:
+            s_idx = state.schottky_nodes
+            F_p[s_idx] += self.q * state.schottky_s_p * (state.p[s_idx] - state.schottky_p_bnd)
+            dFp_dp_main[s_idx] += self.q * state.schottky_s_p
 
         # 7. Variable Strategy Transformation (Chain Rule)
         if self.solving_variable in ['QUASI_FERMI', 'SLOTBOOM']:
