@@ -55,7 +55,7 @@ if __name__ == "__main__":
 
 
     all_iv_dfs = []
-    for L in [0.2,0.7,2]:  # Sweep over channel lengths (in microns)
+    for L in [0.1]:  # Sweep over channel lengths (in microns)
         print(f"Running simulation for channel length: {L} um")
 
         mesher = DeviceMesher()
@@ -212,7 +212,7 @@ if __name__ == "__main__":
         index = -1
         V_last = 0
         final_state_gate_bias = []
-        for VG in np.linspace(2,2,1):
+        for VG in [1,2,3]:
             index += 1
             Gate_bias = sweeper.run_sweep(
                 contact_name="gate",
@@ -236,7 +236,7 @@ if __name__ == "__main__":
 
         
         index = 0
-        for VG in np.linspace(2,2,1):
+        for VG in [1,2,3]:
 
             sweeper.adapter.contacts['GATE']['voltage'] = VG
 

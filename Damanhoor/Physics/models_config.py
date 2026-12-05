@@ -5,7 +5,7 @@ from dataclasses import dataclass
 @dataclass
 class PhysicsConfig:
     """
-    Centralized configuration holding ON/OFF flags for all physical models.
+    Centralized configuration for physical models.
     """
     doping_dependent_mobility: bool = True 
     field_dependent_mobility: bool = True 
@@ -29,4 +29,13 @@ class PhysicsConfig:
     
     # Bandgap Narrowing Models
     bgn_KLAASSEN: bool = True
-    bgn_SLOOTBOOM: bool = False 
+    bgn_SLOOTBOOM: bool = False
+
+    # Carrier statistics for the thermal equilibrium solver.
+    carrier_statistics: str = "boltzmann"
+
+    def __post_init__(self):
+        if isinstance(self.carrier_statistics, str):
+            self.carrier_statistics = self.carrier_statistics.strip().lower()
+        if self.carrier_statistics not in ("boltzmann", "fermi"):
+            raise ValueError("carrier_statistics must be 'boltzmann' or 'fermi'.")

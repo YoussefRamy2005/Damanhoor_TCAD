@@ -55,7 +55,7 @@ if __name__ == "__main__":
 
 
     all_iv_dfs = []
-    for L in [0.2,0.7,2]:  # Sweep over channel lengths (in microns)
+    for L in [0.1]:  # Sweep over channel lengths (in microns)
         print(f"Running simulation for channel length: {L} um")
 
         mesher = DeviceMesher()
@@ -212,7 +212,7 @@ if __name__ == "__main__":
         index = -1
         V_last = 0
         final_state_drain_bias = []
-        for VD in [0.1,0.5,1.5]:
+        for VD in [0.1,0.3,0.5]:
             index += 1
             Drain_bias = sweeper.run_sweep(
                 contact_name="drain",
@@ -253,15 +253,15 @@ if __name__ == "__main__":
 
 
         index = 0
-        for VD in [0.1,0.5,1.5]:
+        for VD in [0.1,0.3,0.5]:
 
             sweeper.adapter.contacts['DRAIN']['voltage'] = VD
 
             Gate_bias = sweeper.run_sweep(
                 contact_name="gate",
                 v_start=-0.5,    # Accumulation regime for P-type substrate.
-                v_stop=3,      # Strong inversion regime.
-                num_steps=40,     # Increase the number of steps for smoother convergence.
+                v_stop=4,      # Strong inversion regime.
+                num_steps=50,     # Increase the number of steps for smoother convergence.
                 max_steps = 201,
                 cutback_config = True,
                 cutback_ratio = 2, 

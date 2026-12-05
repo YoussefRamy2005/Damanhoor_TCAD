@@ -88,6 +88,10 @@ class Node:
     contact_ND: float = 0
     contact_NA: float = 0
 
+    # Effective densities of states in the semiconductor (cm^-3).
+    Nc: float = 0.0
+    Nv: float = 0.0
+
 
 @dataclass
 class Element:

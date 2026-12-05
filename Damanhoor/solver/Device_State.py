@@ -33,6 +33,9 @@ class DeviceState:
         self.eps_x = payload['physics']['eps_x']
         self.eps_y = payload['physics']['eps_y']
         self.nie = payload['physics']['nie_col']
+        # Older payloads did not carry densities of states.
+        self.Nc = payload['physics'].get('Nc_col')
+        self.Nv = payload['physics'].get('Nv_col')
         
         self.tau_n = payload['physics']['tau_n_col']
         self.tau_p = payload['physics']['tau_p_col']

@@ -65,9 +65,16 @@ class PropertyAssigner:
         for node in nodes:
             elements_around = node_elements_map[node.id]
             el_list = list(elements_around.values())
+            regions = {el.region for el in el_list}
 
-            is_mat_interface = (node.id in interface_node_ids) or (len({el.region for el in el_list}) > 1)
+            is_mat_interface = (node.id in interface_node_ids) or (len(regions) > 1)
             is_doping_interface = len({(el.N_D, el.N_A) for el in el_list}) > 1
+
+            # ATLAS equations 3-31 and 3-32 use the semiconductor DOS at the lattice temperature.
+            if any(MaterialDB.PROPS.get(region, {}).get('category') == 'SEMICONDUCTOR' for region in regions):
+                node.Nc, node.Nv = self.physics_engine.Nc, self.physics_engine.Nv
+            else:
+                node.Nc = node.Nv = 0.0
 
             if is_mat_interface or is_doping_interface:
                 node.region_name = {}

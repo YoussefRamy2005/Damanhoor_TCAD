@@ -1,3 +1,5 @@
+from math import gamma
+
 import numpy as np
 
 from solver.Mathematical_functions.Fermi_rational_func_coeff import (
@@ -17,7 +19,7 @@ def Fermi_Dirac_integral(order, eta, accuracy=1e-4):
     order : float
         Order of the Fermi-Dirac integral.
 
-    eta : float
+    eta : float or array_like
         Fermi-Dirac reduced chemical potential.
 
     accuracy : float
@@ -26,8 +28,8 @@ def Fermi_Dirac_integral(order, eta, accuracy=1e-4):
 
     Returns
     -------
-    float
-        Fermi-Dirac integral value.
+    float or ndarray
+        Unnormalized Fermi-Dirac integral, with the shape of eta.
     """
 
     # ---------------------------------------------------------
@@ -69,43 +71,26 @@ def Fermi_Dirac_integral(order, eta, accuracy=1e-4):
             "Order must be one of -1/2, 1/2, 3/2, or 5/2."
         )
 
-    # ---------------------------------------------------------
-    # Region 1: eta < 2
-    #
-    # x = exp(eta)
-    # F_j(eta) = x * R(x)
-    # ---------------------------------------------------------
+    eta = np.asarray(eta, dtype=float)
+    values = np.empty_like(eta)
+    low = eta < 2.0
 
-    if eta < 2.0:
+    # Evaluate each approximation on its own domain.
+    x = np.exp(eta[low])
+    values[low] = x * rational_function(x, Coeffs["a"], Coeffs["b"])
 
-        x = np.exp(eta)
+    high_eta = eta[~low]
+    x = (1.0 / high_eta) ** 2
+    values[~low] = high_eta ** (order + 1.0) * rational_function(
+        x, Coeffs["c"], Coeffs["d"]
+    )
 
-        R = rational_function(
-            x,
-            Coeffs["a"],
-            Coeffs["b"]
-        )
+    return values[()] if eta.ndim == 0 else values
 
-        return x * R
 
-    # ---------------------------------------------------------
-    # Region 2: eta >= 2
-    #
-    # x = 1 / eta^2
-    # F_j(eta) = eta^(j+1) * R(x)
-    # ---------------------------------------------------------
-
-    else:
-
-        x = 1.0 / (eta ** 2)
-
-        R = rational_function(
-            x,
-            Coeffs["c"],
-            Coeffs["d"]
-        )
-
-        return (eta ** (order + 1.0)) * R
+def normalized_fermi_dirac_integral(order, eta):
+    """Return the normalized integral used with semiconductor densities of states."""
+    return Fermi_Dirac_integral(order, eta, accuracy=1e-12) / gamma(order + 1.0)
 
 
 def polynomial(coeffs, x):
@@ -133,7 +118,7 @@ def rational_function(x, numerator_coeffs, denominator_coeffs):
     numerator = polynomial(numerator_coeffs, x)
     denominator = polynomial(denominator_coeffs, x)
 
-    if denominator == 0.0:
+    if np.any(denominator == 0.0):
         raise ZeroDivisionError(
             "Rational function denominator is zero."
         )
