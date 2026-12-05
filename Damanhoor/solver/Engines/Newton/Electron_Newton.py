@@ -94,6 +94,8 @@ class ElectronNewton:
         # ========================================================
         dpsi_x = (state.phi[1:] - state.phi[:-1]) / VT
         dpsi_y = (state.phi[state.Nx:] - state.phi[:-state.Nx]) / VT
+        dpsi_n_x = dpsi_x + getattr(state, 'd_ln_nie_x', 0.0)
+        dpsi_n_y = dpsi_y + getattr(state, 'd_ln_nie_y', 0.0)
 
         # ========================================================
         # 2. Diffusivity Coefficients (From Reference Continuity_Engine)
@@ -113,37 +115,37 @@ class ElectronNewton:
         # 3. Base Transport Derivatives w.r.t Electrons (Linear 'n')
         # ========================================================
         dFn_dn_main = np.zeros(N)
-        dFn_dn_main[:-1]       += alpha_x_r * B(-dpsi_x)
-        dFn_dn_main[1:]        += alpha_x_l * B(dpsi_x)
-        dFn_dn_main[:-state.Nx] += alpha_y_t * B(-dpsi_y)
-        dFn_dn_main[state.Nx:]  += alpha_y_b * B(dpsi_y)
+        dFn_dn_main[:-1]       += alpha_x_r * B(-dpsi_n_x)
+        dFn_dn_main[1:]        += alpha_x_l * B(dpsi_n_x)
+        dFn_dn_main[:-state.Nx] += alpha_y_t * B(-dpsi_n_y)
+        dFn_dn_main[state.Nx:]  += alpha_y_b * B(dpsi_n_y)
 
         # Off-diagonal dependencies
-        dFn_dn_right = np.zeros(N); dFn_dn_right[:-1]       = -alpha_x_r * B(dpsi_x)
-        dFn_dn_left = np.zeros(N); dFn_dn_left[1:]        = -alpha_x_l * B(-dpsi_x)
-        dFn_dn_top = np.zeros(N); dFn_dn_top[:-state.Nx] = -alpha_y_t * B(dpsi_y)
-        dFn_dn_bottom = np.zeros(N); dFn_dn_bottom[state.Nx:]  = -alpha_y_b * B(-dpsi_y)
+        dFn_dn_right = np.zeros(N); dFn_dn_right[:-1]       = -alpha_x_r * B(dpsi_n_x)
+        dFn_dn_left = np.zeros(N); dFn_dn_left[1:]        = -alpha_x_l * B(-dpsi_n_x)
+        dFn_dn_top = np.zeros(N); dFn_dn_top[:-state.Nx] = -alpha_y_t * B(dpsi_n_y)
+        dFn_dn_bottom = np.zeros(N); dFn_dn_bottom[state.Nx:]  = -alpha_y_b * B(-dpsi_n_y)
 
         # ========================================================
         # 4. Base Transport Derivatives w.r.t Potential ('phi')
         # ========================================================
-        # Analytical chain rule: d(Flux)/d(phi_neighbor) = (a / VT) * [ -dB(-dpsi) * n_i - dB(dpsi) * n_j ]
+        # Analytical chain rule: d(Flux)/d(phi_neighbor) = (a / VT) * [ -dB(-dpsi_n) * n_i - dB(dpsi_n) * n_j ]
         
         # Right Neighbor (i to i + 1)
         dFn_dpsi_right = np.zeros(N)
-        dFn_dpsi_right[:-1] = (alpha_x_r / VT) * (-dB(-dpsi_x) * state.n[:-1] - dB(dpsi_x) * state.n[1:])
+        dFn_dpsi_right[:-1] = (alpha_x_r / VT) * (-dB(-dpsi_n_x) * state.n[:-1] - dB(dpsi_n_x) * state.n[1:])
 
         # Top Neighbor (i to i + Nx) -> Mathematically identical to Right
         dFn_dpsi_top = np.zeros(N)
-        dFn_dpsi_top[:-state.Nx] = (alpha_y_t / VT) * (-dB(-dpsi_y) * state.n[:-state.Nx] - dB(dpsi_y) * state.n[state.Nx:])
+        dFn_dpsi_top[:-state.Nx] = (alpha_y_t / VT) * (-dB(-dpsi_n_y) * state.n[:-state.Nx] - dB(dpsi_n_y) * state.n[state.Nx:])
 
         # Left Neighbor (i to i - 1)
         dFn_dpsi_left = np.zeros(N)
-        dFn_dpsi_left[1:] = (alpha_x_l / VT) * (-dB(dpsi_x) * state.n[1:] - dB(-dpsi_x) * state.n[:-1])
+        dFn_dpsi_left[1:] = (alpha_x_l / VT) * (-dB(dpsi_n_x) * state.n[1:] - dB(-dpsi_n_x) * state.n[:-1])
 
         # Bottom Neighbor (i to i - Nx) -> Mathematically identical to Left
         dFn_dpsi_bottom = np.zeros(N)
-        dFn_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (-dB(dpsi_y) * state.n[state.Nx:] - dB(-dpsi_y) * state.n[:-state.Nx])
+        dFn_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (-dB(dpsi_n_y) * state.n[state.Nx:] - dB(-dpsi_n_y) * state.n[:-state.Nx])
 
         # The derivative w.r.t the local node potential is exactly the negative sum of its outgoing edge dependencies
         dFn_dpsi_main = -(dFn_dpsi_right + dFn_dpsi_left + dFn_dpsi_top + dFn_dpsi_bottom)
