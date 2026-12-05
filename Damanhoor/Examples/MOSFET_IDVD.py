@@ -27,7 +27,7 @@ if __name__ == "__main__":
     #Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
         doping_dependent_mobility =  True,
-        field_dependent_mobility = True,
+        field_dependent_mobility = False,
         
         # Recombination Models
         srh_recombination = False,
