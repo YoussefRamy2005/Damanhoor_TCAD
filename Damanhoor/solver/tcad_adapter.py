@@ -49,8 +49,18 @@ class TCADDataAdapter:
         self.Dp_y =         np.zeros(self.N_unk-self.Nx)
         self.eps_x =        np.zeros(self.N_unk-1)
         self.eps_y =        np.zeros(self.N_unk-self.Nx)
-        self.edge_semi_frac_x = np.ones(self.N_unk-1)
-        self.edge_semi_frac_y = np.ones(self.N_unk-self.Nx)
+        self.fvm_w1_x =     np.ones(self.N_unk-1)
+        self.fvm_w2_x =     np.zeros(self.N_unk-1)
+        self.fvm_mu_n1_x =  np.zeros(self.N_unk-1)
+        self.fvm_mu_n2_x =  np.zeros(self.N_unk-1)
+        self.fvm_mu_p1_x =  np.zeros(self.N_unk-1)
+        self.fvm_mu_p2_x =  np.zeros(self.N_unk-1)
+        self.fvm_w1_y =     np.ones(self.N_unk-self.Nx)
+        self.fvm_w2_y =     np.zeros(self.N_unk-self.Nx)
+        self.fvm_mu_n1_y =  np.zeros(self.N_unk-self.Nx)
+        self.fvm_mu_n2_y =  np.zeros(self.N_unk-self.Nx)
+        self.fvm_mu_p1_y =  np.zeros(self.N_unk-self.Nx)
+        self.fvm_mu_p2_y =  np.zeros(self.N_unk-self.Nx)
 
         self.contact_node_ND =      np.zeros(self.N_unk)
         self.contact_node_NA =      np.zeros(self.N_unk)
@@ -78,6 +88,22 @@ class TCADDataAdapter:
         self.contacts = self._group_contact_nodes()
         # self.outer_boundaries = [(node_id, boundary_edge (Right, Left, Top, Bottom))]
         self.outer_boundaries = self._get_outer_interface_nodes()
+
+    def refresh_physics(self):
+        """Re-maps node and edge physical properties after a physics or temperature update."""
+        if hasattr(self.mesher_obj, 'semi_fvm_fraction'):
+            self.semi_fvm_fraction = self.mesher_obj.semi_fvm_fraction
+        self._map_nodes_to_vectors()
+        self._edge_diffusibility_epsilon_handling()
+
+    def reset_contacts(self, default_voltages=None):
+        """Resets all contact voltages to 0.0 V, or to provided per-contact defaults."""
+        defaults = {name.upper(): float(v) for name, v in (default_voltages or {}).items()}
+        unknown = [name for name in defaults if name not in self.contacts]
+        if unknown:
+            raise ValueError(f"Unknown contact(s) in default_voltages: {unknown}")
+        for name, info in self.contacts.items():
+            info['voltage'] = defaults.get(name, 0.0)
 
 
     def _calculate_grid_spacing(self):
@@ -161,14 +187,24 @@ class TCADDataAdapter:
                 self.eps_x[idx1] = edge.eff_epsilon
                 self.Dn_x[idx1] = edge.eff_Dn
                 self.Dp_x[idx1] = edge.eff_Dp
-                self.edge_semi_frac_x[idx1] = edge.semi_fraction
+                self.fvm_w1_x[idx1] = edge.fvm_w1
+                self.fvm_w2_x[idx1] = edge.fvm_w2
+                self.fvm_mu_n1_x[idx1] = edge.fvm_mu_n1
+                self.fvm_mu_n2_x[idx1] = edge.fvm_mu_n2
+                self.fvm_mu_p1_x[idx1] = edge.fvm_mu_p1
+                self.fvm_mu_p2_x[idx1] = edge.fvm_mu_p2
                 counter_x+=1
             else:
                 # Map to Y-direction staggered arrays
                 self.eps_y[idx1] = edge.eff_epsilon
                 self.Dn_y[idx1] = edge.eff_Dn
                 self.Dp_y[idx1] = edge.eff_Dp    
-                self.edge_semi_frac_y[idx1] = edge.semi_fraction
+                self.fvm_w1_y[idx1] = edge.fvm_w1
+                self.fvm_w2_y[idx1] = edge.fvm_w2
+                self.fvm_mu_n1_y[idx1] = edge.fvm_mu_n1
+                self.fvm_mu_n2_y[idx1] = edge.fvm_mu_n2
+                self.fvm_mu_p1_y[idx1] = edge.fvm_mu_p1
+                self.fvm_mu_p2_y[idx1] = edge.fvm_mu_p2
                 counter_y+=1
 
         # print("Nx: %d Ny: %d Nunk: %d counter_x = %d counter_y = %d", self.Nx, self.Ny, self.N_unk, counter_x , counter_y)

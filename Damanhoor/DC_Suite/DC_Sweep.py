@@ -1,4 +1,5 @@
 import numpy as np
+from Physics import constants
 from solver.Device_State import DeviceState
 from solver.Boundaries.Boundary_Manager import BoundaryManager
 from solver.Initial_Guess.Guess_Manager import GuessManager
@@ -108,6 +109,115 @@ class DCSweep:
             idx += 1
                         
         return sweep_results
+
+    def set_temperature(self, temp, assigner, interface_handler, initial_contacts=None):
+        """
+        Updates the simulation temperature globally and refreshes all cached
+        temperature-dependent parameters across PhysicsEngine, mesh properties,
+        and the TCADDataAdapter without regenerating the mesh.
+        """
+        constants.SimState.update_temperature(float(temp))
+        self.physics_engine.update_temperature_dependent_parameters()
+        assigner.assign_properties()
+        interface_handler.process_interfaces()
+        self.adapter.refresh_physics()
+        self.adapter.reset_contacts(initial_contacts)
+
+    def run_temperature_sweep(
+        self,
+        temperatures,
+        assigner,
+        interface_handler,
+        contact_name,
+        v_start,
+        v_stop,
+        num_steps,
+        max_steps=100,
+        cutback_config=True,
+        cutback_ratio=2,
+        max_cutback=4,
+        guess_strategy="ZERO_ORDER",
+        solving_variable="LINEAR",
+        pre_biases=None,
+        measure_contact=None,
+        initial_contacts=None,
+    ):
+        """
+        Executes a full DC sweep at each temperature in `temperatures`.
+
+        For each temperature:
+        1. Updates `SimState.T`/`VT`, `PhysicsEngine`, mesh node/edge properties,
+           and adapter physics arrays, and resets contact voltages.
+        2. Optionally runs one or more `pre_biases` sweeps (chaining each
+           stage's final converged state as `ext_initial_guess`).
+        3. Runs `run_sweep(...)` at constant temperature and stores the results
+           keyed by temperature.
+        """
+        temp_results = {}
+        original_temp = constants.SimState.T
+
+        try:
+            for temp in temperatures:
+                temp = float(temp)
+                print(f"\n{'#' * 50}")
+                print(f" Temperature Sweep Step: T = {temp:.2f} K ")
+                print(f"{'#' * 50}")
+
+                self.set_temperature(
+                    temp,
+                    assigner,
+                    interface_handler,
+                    initial_contacts=initial_contacts,
+                )
+
+                current_guess = None
+                for stage in pre_biases or ():
+                    stage_results = self.run_sweep(
+                        contact_name=stage["contact_name"],
+                        v_start=stage["v_start"],
+                        v_stop=stage["v_stop"],
+                        num_steps=stage["num_steps"],
+                        max_steps=stage.get("max_steps", max_steps),
+                        cutback_config=stage.get("cutback_config", cutback_config),
+                        cutback_ratio=stage.get("cutback_ratio", cutback_ratio),
+                        max_cutback=stage.get("max_cutback", max_cutback),
+                        guess_strategy=stage.get("guess_strategy", guess_strategy),
+                        solving_variable=stage.get("solving_variable", solving_variable),
+                        ext_initial_guess=current_guess,
+                    )
+                    if not stage_results:
+                        raise RuntimeError(
+                            f"Pre-bias sweep on '{stage['contact_name']}' at T={temp} K "
+                            "produced no converged points."
+                        )
+                    current_guess = stage_results[-1]["state_data"]
+
+                sweep_results = self.run_sweep(
+                    contact_name=contact_name,
+                    v_start=v_start,
+                    v_stop=v_stop,
+                    num_steps=num_steps,
+                    max_steps=max_steps,
+                    cutback_config=cutback_config,
+                    cutback_ratio=cutback_ratio,
+                    max_cutback=max_cutback,
+                    guess_strategy=guess_strategy,
+                    solving_variable=solving_variable,
+                    ext_initial_guess=current_guess,
+                )
+
+                entry = {"sweep_results": sweep_results}
+                if measure_contact is not None:
+                    voltages, currents = self.extract_iv_data(sweep_results, measure_contact)
+                    entry["voltages"] = voltages
+                    entry["currents"] = currents
+
+                temp_results[temp] = entry
+        finally:
+            constants.SimState.update_temperature(original_temp)
+            self.physics_engine.update_temperature_dependent_parameters()
+
+        return temp_results
 
 
 
@@ -274,7 +384,7 @@ class DCSweep:
         currents = []
 
         # Assumed device width in the out-of-plane direction
-        z_width_um = 1.0
+        z_width_um = 14.0                   #############CHANGED from 1.0
         z_width_cm = z_width_um * 1e-4
 
         # Get the requested contact

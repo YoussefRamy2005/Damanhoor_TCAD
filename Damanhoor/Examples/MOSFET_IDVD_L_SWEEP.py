@@ -55,7 +55,7 @@ if __name__ == "__main__":
 
 
     all_iv_dfs = []
-    for L in [0.1]:  # Sweep over channel lengths (in microns)
+    for L in [0.7,1.5,7]:  # Sweep over channel lengths (in microns)
         print(f"Running simulation for channel length: {L} um")
 
         mesher = DeviceMesher()
