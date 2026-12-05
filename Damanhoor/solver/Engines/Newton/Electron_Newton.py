@@ -85,7 +85,7 @@ class ElectronNewton:
 
     
 
-    def compute_equation(self, state):
+    def compute_equation(self, state, diffusivity_slopes=None):
         N = state.N_unk
         VT = constants.SimState.VT
 
@@ -114,17 +114,19 @@ class ElectronNewton:
         # ========================================================
         # 3. Base Transport Derivatives w.r.t Electrons (Linear 'n')
         # ========================================================
+        B_x, B_neg_x = B(dpsi_n_x), B(-dpsi_n_x)
+        B_y, B_neg_y = B(dpsi_n_y), B(-dpsi_n_y)
         dFn_dn_main = np.zeros(N)
-        dFn_dn_main[:-1]       += alpha_x_r * B(-dpsi_n_x)
-        dFn_dn_main[1:]        += alpha_x_l * B(dpsi_n_x)
-        dFn_dn_main[:-state.Nx] += alpha_y_t * B(-dpsi_n_y)
-        dFn_dn_main[state.Nx:]  += alpha_y_b * B(dpsi_n_y)
+        dFn_dn_main[:-1]        += alpha_x_r * B_neg_x
+        dFn_dn_main[1:]         += alpha_x_l * B_x
+        dFn_dn_main[:-state.Nx] += alpha_y_t * B_neg_y
+        dFn_dn_main[state.Nx:]  += alpha_y_b * B_y
 
         # Off-diagonal dependencies
-        dFn_dn_right = np.zeros(N); dFn_dn_right[:-1]       = -alpha_x_r * B(dpsi_n_x)
-        dFn_dn_left = np.zeros(N); dFn_dn_left[1:]        = -alpha_x_l * B(-dpsi_n_x)
-        dFn_dn_top = np.zeros(N); dFn_dn_top[:-state.Nx] = -alpha_y_t * B(dpsi_n_y)
-        dFn_dn_bottom = np.zeros(N); dFn_dn_bottom[state.Nx:]  = -alpha_y_b * B(-dpsi_n_y)
+        dFn_dn_right = np.zeros(N); dFn_dn_right[:-1] = -alpha_x_r * B_x
+        dFn_dn_left = np.zeros(N); dFn_dn_left[1:] = -alpha_x_l * B_neg_x
+        dFn_dn_top = np.zeros(N); dFn_dn_top[:-state.Nx] = -alpha_y_t * B_y
+        dFn_dn_bottom = np.zeros(N); dFn_dn_bottom[state.Nx:] = -alpha_y_b * B_neg_y
 
         # ========================================================
         # 4. Base Transport Derivatives w.r.t Potential ('phi')
@@ -146,6 +148,21 @@ class ElectronNewton:
         # Bottom Neighbor (i to i - Nx) -> Mathematically identical to Left
         dFn_dpsi_bottom = np.zeros(N)
         dFn_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (-dB(dpsi_n_y) * state.n[state.Nx:] - dB(-dpsi_n_y) * state.n[:-state.Nx])
+
+        if diffusivity_slopes is not None:
+            dD_x, dD_y = diffusivity_slopes
+            start, end = self.nodes_R, self.nodes_L
+            # Product rule for D times the Scharfetter-Gummel balance.
+            balance_x = B_neg_x[start] * state.n[start] - B_x[start] * state.n[end]
+            balance_y = B_neg_y * state.n[:-state.Nx] - B_y * state.n[state.Nx:]
+            flux_slope_x = self.q * dD_x[start] * balance_x / state.dx[start]
+            flux_slope_y = self.q * dD_y * balance_y / state.dy
+
+            # The flux and the potential drop both reverse at the opposite endpoint.
+            dFn_dpsi_right[start] += flux_slope_x / state.cv_x[start]
+            dFn_dpsi_left[end] += flux_slope_x / state.cv_x[end]
+            dFn_dpsi_top[:-state.Nx] += flux_slope_y / state.cv_y[:-state.Nx]
+            dFn_dpsi_bottom[state.Nx:] += flux_slope_y / state.cv_y[state.Nx:]
 
         # The derivative w.r.t the local node potential is exactly the negative sum of its outgoing edge dependencies
         dFn_dpsi_main = -(dFn_dpsi_right + dFn_dpsi_left + dFn_dpsi_top + dFn_dpsi_bottom)
