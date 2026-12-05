@@ -27,7 +27,7 @@ if __name__ == "__main__":
     #Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
         doping_dependent_mobility =  True,
-        field_dependent_mobility = False,
+        field_dependent_mobility = True,
         
         # Recombination Models
         srh_recombination = False,
@@ -59,119 +59,119 @@ if __name__ == "__main__":
 
 
 
-    # # =========================================================
-    # # 1. Spatial Grid
-    # # =========================================================
-    # # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
-    # # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
-    
-    # # # Negative Y region for the Oxide, positive Y for Silicon
-    # # mesher.add_y_region(start=-0.01, end=0.0, h1=0.001, ratio=1.0) # Ultra-fine oxide mesh
-    # # mesher.add_y_region(start=0.0, end=1.5, h1=0.01, ratio=1.3)    # Substrate
-    # # # mesher.add_y_region(start=0.0, end=1.5, h1=0.005, ratio=1.0, method='erfc', center=0, h_max=0.5, encroach=3.0)
-    # # 1. Source region: Pulls the mesh towards the junction at x = 1.0
-    # mesher.add_x_region(start=0.0, end=1.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
-    
-    # # 2. Channel (Left Half): Pulls the mesh towards the junction at x = 1.0
-    # mesher.add_x_region(start=1.0, end=2.5, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
-    
-    # # 3. Channel (Right Half): Pulls the mesh towards the junction at x = 4.0
-    # mesher.add_x_region(start=2.5, end=4.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
-    
-    # # 4. Drain region: Pulls the mesh towards the junction at x = 4.0
-    # mesher.add_x_region(start=4.0, end=5.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
-    
-    # # --- Y-Axis Meshing ---
-    # # Negative Y region for the Oxide (Ultra-fine uniform mesh is usually sufficient here)
-    # mesher.add_y_region(start=-0.05, end=0.0, h1=0.001, ratio=1.0) 
-    
-    # # Silicon Substrate: Dense at the Oxide-Silicon interface (center=0.0)
-    # # h1 is extremely small (0.001) to resolve the quantum/inversion layer, relaxing to h_max=0.2 in deep bulk.
-    # mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
-
-    # # =========================================================
-    # # 2. Add Material Regions
-    # # =========================================================
-    # # Oxide layer isolates the gate from the channel
-    # mesher.add_device_region(name="Oxide", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=0.0, color="lightblue")
-    # # Bulk silicon
-    # mesher.add_device_region(name="Silicon", x_min=0.0, x_max=5.0, y_min=0.0, y_max=1.5, color="lightcoral")
-
-    # # =========================================================
-    # # 3. Add Doping Profiles (N-Channel)
-    # # =========================================================
-    # # P-Type Substrate (Body)
-    # mesher.add_doping_region(doping_type = 'P', conc = 1e15, profile='UNIFORM', x_min=0.0, x_max=5.0, y_min=0.0, y_max=1.5)
-    
-    # # Source: N+ heavily doped, top-left surface
-    # mesher.add_doping_region(doping_type = 'N', conc = 1e19, profile='UNIFORM', x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.2)
-    
-    # # Drain: N+ heavily doped, top-right surface
-    # mesher.add_doping_region(doping_type = 'N', conc = 1e19, profile='UNIFORM', x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.2)
-
-    # # =========================================================
-    # # 4. Add Contacts (4-Terminal Device)
-    # # =========================================================
-    # mesher.add_contact("Source", x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.0, type='ohmic')
-    # mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='ohmic')  # Schottky contact with a barrier height of 0.7 eV
-    # mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')
-    # mesher.add_contact("Bulk", x_min=0.0, x_max=5.0, y_min=1.5, y_max=1.5, type='ohmic')
-
-
-
-
-
-
-
     # =========================================================
-    # 1. Spatial Grid (L = 10 um, Tox = 250 A = 0.025 um)
+    # 1. Spatial Grid
     # =========================================================
-    # 1. Source region (0.0 to 1.0 um): Pulls mesh towards junction at x = 1.0
+    # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
+    # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
+    
+    # # Negative Y region for the Oxide, positive Y for Silicon
+    # mesher.add_y_region(start=-0.01, end=0.0, h1=0.001, ratio=1.0) # Ultra-fine oxide mesh
+    # mesher.add_y_region(start=0.0, end=1.5, h1=0.01, ratio=1.3)    # Substrate
+    # # mesher.add_y_region(start=0.0, end=1.5, h1=0.005, ratio=1.0, method='erfc', center=0, h_max=0.5, encroach=3.0)
+    # 1. Source region: Pulls the mesh towards the junction at x = 1.0
     mesher.add_x_region(start=0.0, end=1.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
-
-    # 2. Channel Left Half (1.0 to 6.0 um): Pulls mesh towards junction at x = 1.0
-    mesher.add_x_region(start=1.0, end=6.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
-
-    # 3. Channel Right Half (6.0 to 11.0 um): Pulls mesh towards junction at x = 11.0
-    mesher.add_x_region(start=6.0, end=11.0, h1=0.005, method='erfc', center=11.0, h_max=0.1, encroach=2.0)
-
-    # 4. Drain region (11.0 to 12.0 um): Pulls mesh towards junction at x = 11.0
-    mesher.add_x_region(start=11.0, end=12.0, h1=0.005, method='erfc', center=11.0, h_max=0.1, encroach=2.0)
-
+    
+    # 2. Channel (Left Half): Pulls the mesh towards the junction at x = 1.0
+    mesher.add_x_region(start=1.0, end=2.5, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
+    
+    # 3. Channel (Right Half): Pulls the mesh towards the junction at x = 4.0
+    mesher.add_x_region(start=2.5, end=4.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
+    
+    # 4. Drain region: Pulls the mesh towards the junction at x = 4.0
+    mesher.add_x_region(start=4.0, end=5.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
+    
     # --- Y-Axis Meshing ---
-    # Oxide layer: Tox = 250 A = 0.025 um
-    mesher.add_y_region(start=-0.025, end=0.0, h1=0.001, ratio=1.0)
-
+    # Negative Y region for the Oxide (Ultra-fine uniform mesh is usually sufficient here)
+    mesher.add_y_region(start=-0.05, end=0.0, h1=0.001, ratio=1.0) 
+    
     # Silicon Substrate: Dense at the Oxide-Silicon interface (center=0.0)
+    # h1 is extremely small (0.001) to resolve the quantum/inversion layer, relaxing to h_max=0.2 in deep bulk.
     mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
 
     # =========================================================
     # 2. Add Material Regions
     # =========================================================
-    # Oxide layer isolates the gate from the 10 um channel
-    mesher.add_device_region(name="Oxide", x_min=1.0, x_max=11.0, y_min=-0.025, y_max=0.0, color="lightblue")
+    # Oxide layer isolates the gate from the channel
+    mesher.add_device_region(name="Oxide", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=0.0, color="lightblue")
     # Bulk silicon
-    mesher.add_device_region(name="Silicon", x_min=0.0, x_max=12.0, y_min=0.0, y_max=1.5, color="lightcoral")
+    mesher.add_device_region(name="Silicon", x_min=0.0, x_max=5.0, y_min=0.0, y_max=1.5, color="lightcoral")
 
     # =========================================================
-    # 3. Add Doping Profiles (N-Channel: Na = 1e16, Nd = 1e21)
+    # 3. Add Doping Profiles (N-Channel)
     # =========================================================
     # P-Type Substrate (Body)
-    mesher.add_doping_region(doping_type='P', conc=1e16, profile='UNIFORM', x_min=0.0, x_max=12.0, y_min=0.0, y_max=1.5)
-
+    mesher.add_doping_region(doping_type = 'P', conc = 1e15, profile='UNIFORM', x_min=0.0, x_max=5.0, y_min=0.0, y_max=1.5)
+    
     # Source: N+ heavily doped, top-left surface
-    mesher.add_doping_region(doping_type='N', conc=1e21, profile='UNIFORM', x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.2)
-
+    mesher.add_doping_region(doping_type = 'N', conc = 1e19, profile='UNIFORM', x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.2)
+    
     # Drain: N+ heavily doped, top-right surface
-    mesher.add_doping_region(doping_type='N', conc=1e21, profile='UNIFORM', x_min=11.0, x_max=12.0, y_min=0.0, y_max=0.2)
+    mesher.add_doping_region(doping_type = 'N', conc = 1e19, profile='UNIFORM', x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.2)
 
     # =========================================================
     # 4. Add Contacts (4-Terminal Device)
     # =========================================================
     mesher.add_contact("Source", x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.0, type='ohmic')
-    mesher.add_contact("Drain", x_min=11.0, x_max=12.0, y_min=0.0, y_max=0.0, type='ohmic')
-    mesher.add_contact("Gate", x_min=1.0, x_max=11.0, y_min=-0.025, y_max=-0.025, type='ohmic')
-    mesher.add_contact("Bulk", x_min=0.0, x_max=12.0, y_min=1.5, y_max=1.5, type='ohmic')
+    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='ohmic')  # Schottky contact with a barrier height of 0.7 eV
+    mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')
+    mesher.add_contact("Bulk", x_min=0.0, x_max=5.0, y_min=1.5, y_max=1.5, type='ohmic')
+
+
+
+
+
+
+
+    # # =========================================================
+    # # 1. Spatial Grid (L = 10 um, Tox = 250 A = 0.025 um)
+    # # =========================================================
+    # # 1. Source region (0.0 to 1.0 um): Pulls mesh towards junction at x = 1.0
+    # mesher.add_x_region(start=0.0, end=1.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
+
+    # # 2. Channel Left Half (1.0 to 6.0 um): Pulls mesh towards junction at x = 1.0
+    # mesher.add_x_region(start=1.0, end=6.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
+
+    # # 3. Channel Right Half (6.0 to 11.0 um): Pulls mesh towards junction at x = 11.0
+    # mesher.add_x_region(start=6.0, end=11.0, h1=0.005, method='erfc', center=11.0, h_max=0.1, encroach=2.0)
+
+    # # 4. Drain region (11.0 to 12.0 um): Pulls mesh towards junction at x = 11.0
+    # mesher.add_x_region(start=11.0, end=12.0, h1=0.005, method='erfc', center=11.0, h_max=0.1, encroach=2.0)
+
+    # # --- Y-Axis Meshing ---
+    # # Oxide layer: Tox = 250 A = 0.025 um
+    # mesher.add_y_region(start=-0.025, end=0.0, h1=0.001, ratio=1.0)
+
+    # # Silicon Substrate: Dense at the Oxide-Silicon interface (center=0.0)
+    # mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
+
+    # # =========================================================
+    # # 2. Add Material Regions
+    # # =========================================================
+    # # Oxide layer isolates the gate from the 10 um channel
+    # mesher.add_device_region(name="Oxide", x_min=1.0, x_max=11.0, y_min=-0.025, y_max=0.0, color="lightblue")
+    # # Bulk silicon
+    # mesher.add_device_region(name="Silicon", x_min=0.0, x_max=12.0, y_min=0.0, y_max=1.5, color="lightcoral")
+
+    # # =========================================================
+    # # 3. Add Doping Profiles (N-Channel: Na = 1e16, Nd = 1e21)
+    # # =========================================================
+    # # P-Type Substrate (Body)
+    # mesher.add_doping_region(doping_type='P', conc=1e16, profile='UNIFORM', x_min=0.0, x_max=12.0, y_min=0.0, y_max=1.5)
+
+    # # Source: N+ heavily doped, top-left surface
+    # mesher.add_doping_region(doping_type='N', conc=1e21, profile='UNIFORM', x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.2)
+
+    # # Drain: N+ heavily doped, top-right surface
+    # mesher.add_doping_region(doping_type='N', conc=1e21, profile='UNIFORM', x_min=11.0, x_max=12.0, y_min=0.0, y_max=0.2)
+
+    # # =========================================================
+    # # 4. Add Contacts (4-Terminal Device)
+    # # =========================================================
+    # mesher.add_contact("Source", x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.0, type='ohmic')
+    # mesher.add_contact("Drain", x_min=11.0, x_max=12.0, y_min=0.0, y_max=0.0, type='ohmic')
+    # mesher.add_contact("Gate", x_min=1.0, x_max=11.0, y_min=-0.025, y_max=-0.025, type='ohmic')
+    # mesher.add_contact("Bulk", x_min=0.0, x_max=12.0, y_min=1.5, y_max=1.5, type='ohmic')
     
 
 
@@ -287,7 +287,7 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat(all_iv_dfs, ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_SIEMENS.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_pull.csv")
     combined_df.to_csv(csv_path, index=False)
 
 
