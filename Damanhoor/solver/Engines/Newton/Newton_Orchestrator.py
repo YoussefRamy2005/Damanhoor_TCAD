@@ -50,7 +50,7 @@ class NewtonOrchestrator:
     # ==========================================
     # Main Solver Routines
     # ==========================================
-    def solve_newton_loop(self, max_iter=20, tol_phi=1e-5, tol_n_var=1e-5, tol_p_var=1e-5):
+    def solve_newton_loop(self, max_iter=25, tol_phi=1e-5, tol_n_var=1e-5, tol_p_var=1e-5):
         """Executes the Fully Coupled Drift-Diffusion Newton-Raphson loop."""
         constants.SimState.T = constants.SimState.T
         VT = constants.SimState.VT
