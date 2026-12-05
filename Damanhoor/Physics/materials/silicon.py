@@ -32,13 +32,40 @@ Sp_surface = 1.0e3 # cm/s
 
 
 # Generation constants (for impact ionization)
-# Chynoweth Model Parameters for Silicon   
-An_ii = 7.03e5     # cm^-1
-Bn_ii = 1.231e6    # V/cm  
-Ap_ii = 1.582e6     # cm^-1
-Bp_ii = 2.036e6    # V/cm
+# Selberherr / Chynoweth Model Parameters for Silicon (300 K, CGS)
+An_ii = 7.03e5      # cm^-1 (legacy alias)
+Bn_ii = 1.231e6     # V/cm  (legacy alias)
+Ap_ii = 1.582e6     # cm^-1 (legacy alias)
+Bp_ii = 2.036e6     # V/cm  (legacy alias)
 beta_n_ii = 1.0
 beta_p_ii = 1.0
+
+# Selberherr piecewise parameters switching at E_gran (ATLAS Table 3-102)
+E_gran_ii = 4.0e5   # V/cm
+# High field (E_eff >= E_gran)
+An1_ii = 7.03e5     # cm^-1
+Bn1_ii = 1.231e6    # V/cm
+Ap1_ii = 6.71e5     # cm^-1
+Bp1_ii = 1.693e6    # V/cm
+# Low field (E_eff < E_gran)
+An2_ii = 7.03e5     # cm^-1
+Bn2_ii = 1.231e6    # V/cm
+Ap2_ii = 1.58e6     # cm^-1
+Bp2_ii = 2.036e6    # V/cm
+
+# Selberherr temperature coefficients for Silicon (ATLAS Table 3-103, Eq. 3-432 to 3-435)
+A_nt_ii = 0.588     # A.NT
+B_nt_ii = 0.248     # B.NT
+A_pt_ii = 0.588     # A.PT
+B_pt_ii = 0.248     # B.PT
+M_ant_ii = 1.0      # M.ANT
+M_bnt_ii = 1.0      # M.BNT
+M_apt_ii = 1.0      # M.APT
+M_bpt_ii = 1.0      # M.BPT
+
+# Numerical guards for impact ionization
+I_crit_ii = 1.0e-12 # A/cm^2 (minimum current floor before E.DIR division)
+E_min_ii = 1.0e3    # V/cm   (minimum effective field floor)
 
 # --- Mobility Constants (Arora - ATLAS Table 3-46) ---
 arora_n = {
