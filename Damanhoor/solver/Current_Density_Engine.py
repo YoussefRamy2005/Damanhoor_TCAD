@@ -65,12 +65,14 @@ class CurrentDensityEngine:
         # X-Direction Edge Currents   (staggered, length N-1)
         # ==============================================================
         psi_x = np.diff(phi) / VT
+        psi_n_x = psi_x + getattr(state, 'd_ln_nie_x', 0.0)
+        psi_p_x = psi_x - getattr(state, 'd_ln_nie_x', 0.0)
 
         Jn_x_edge = (self.q * state.Dn_x / state.dx) * (
-            n[1:] * B(psi_x) - n[:-1] * B(-psi_x)
+            n[1:] * B(psi_n_x) - n[:-1] * B(-psi_n_x)
         )
         Jp_x_edge = (self.q * state.Dp_x / state.dx) * (
-            p[:-1] * B(psi_x) - p[1:] * B(-psi_x)
+            p[:-1] * B(psi_p_x) - p[1:] * B(-psi_p_x)
         )
 
         # Zero out spurious entries at row-boundary crossings
@@ -83,12 +85,14 @@ class CurrentDensityEngine:
         # Y-Direction Edge Currents   (staggered, length N-Nx)
         # ==============================================================
         psi_y = (phi[Nx:] - phi[:-Nx]) / VT
+        psi_n_y = psi_y + getattr(state, 'd_ln_nie_y', 0.0)
+        psi_p_y = psi_y - getattr(state, 'd_ln_nie_y', 0.0)
 
         Jn_y_edge = (self.q * state.Dn_y / state.dy) * (
-            n[Nx:] * B(psi_y) - n[:-Nx] * B(-psi_y)
+            n[Nx:] * B(psi_n_y) - n[:-Nx] * B(-psi_n_y)
         )
         Jp_y_edge = (self.q * state.Dp_y / state.dy) * (
-            p[:-Nx] * B(psi_y) - p[Nx:] * B(-psi_y)
+            p[:-Nx] * B(psi_p_y) - p[Nx:] * B(-psi_p_y)
         )
 
         # ==============================================================

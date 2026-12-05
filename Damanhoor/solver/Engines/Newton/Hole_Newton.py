@@ -77,6 +77,8 @@ class HoleNewton:
         # 1. Potential Differences (Electric Field Drivers)
         dpsi_x = (state.phi[1:] - state.phi[:-1]) / VT
         dpsi_y = (state.phi[state.Nx:] - state.phi[:-state.Nx]) / VT
+        dpsi_p_x = dpsi_x - getattr(state, 'd_ln_nie_x', 0.0)
+        dpsi_p_y = dpsi_y - getattr(state, 'd_ln_nie_y', 0.0)
 
         # 2. Diffusivity Coefficients for Holes
         alpha_x_r = self.q * state.Dp_x / (state.dx * state.cv_x[:-1])
@@ -92,29 +94,29 @@ class HoleNewton:
         # 3. Base Transport Derivatives w.r.t Holes (Linear 'p')
         # Notice the Bernoulli arguments are inverted compared to ElectronNewton
         dFp_dp_main = np.zeros(N)
-        dFp_dp_main[:-1]       += alpha_x_r * B(dpsi_x)
-        dFp_dp_main[1:]        += alpha_x_l * B(-dpsi_x)
-        dFp_dp_main[:-state.Nx] += alpha_y_t * B(dpsi_y)
-        dFp_dp_main[state.Nx:]  += alpha_y_b * B(-dpsi_y)
+        dFp_dp_main[:-1]       += alpha_x_r * B(dpsi_p_x)
+        dFp_dp_main[1:]        += alpha_x_l * B(-dpsi_p_x)
+        dFp_dp_main[:-state.Nx] += alpha_y_t * B(dpsi_p_y)
+        dFp_dp_main[state.Nx:]  += alpha_y_b * B(-dpsi_p_y)
 
-        dFp_dp_right = np.zeros(N); dFp_dp_right[:-1]       = -alpha_x_r * B(-dpsi_x)
-        dFp_dp_left = np.zeros(N); dFp_dp_left[1:]        = -alpha_x_l * B(dpsi_x)
-        dFp_dp_top = np.zeros(N); dFp_dp_top[:-state.Nx] = -alpha_y_t * B(-dpsi_y)
-        dFp_dp_bottom = np.zeros(N); dFp_dp_bottom[state.Nx:]  = -alpha_y_b * B(dpsi_y)
+        dFp_dp_right = np.zeros(N); dFp_dp_right[:-1]       = -alpha_x_r * B(-dpsi_p_x)
+        dFp_dp_left = np.zeros(N); dFp_dp_left[1:]        = -alpha_x_l * B(dpsi_p_x)
+        dFp_dp_top = np.zeros(N); dFp_dp_top[:-state.Nx] = -alpha_y_t * B(-dpsi_p_y)
+        dFp_dp_bottom = np.zeros(N); dFp_dp_bottom[state.Nx:]  = -alpha_y_b * B(dpsi_p_y)
 
         # 4. Base Transport Derivatives w.r.t Potential ('phi')
         # The chain rule derivation for holes yields positive additions for the dB components
         dFp_dpsi_right = np.zeros(N)
-        dFp_dpsi_right[:-1] = (alpha_x_r / VT) * (dB(dpsi_x) * state.p[:-1] + dB(-dpsi_x) * state.p[1:])
+        dFp_dpsi_right[:-1] = (alpha_x_r / VT) * (dB(dpsi_p_x) * state.p[:-1] + dB(-dpsi_p_x) * state.p[1:])
 
         dFp_dpsi_top = np.zeros(N)
-        dFp_dpsi_top[:-state.Nx] = (alpha_y_t / VT) * (dB(dpsi_y) * state.p[:-state.Nx] + dB(-dpsi_y) * state.p[state.Nx:])
+        dFp_dpsi_top[:-state.Nx] = (alpha_y_t / VT) * (dB(dpsi_p_y) * state.p[:-state.Nx] + dB(-dpsi_p_y) * state.p[state.Nx:])
 
         dFp_dpsi_left = np.zeros(N)
-        dFp_dpsi_left[1:] = (alpha_x_l / VT) * (dB(-dpsi_x) * state.p[1:] + dB(dpsi_x) * state.p[:-1])
+        dFp_dpsi_left[1:] = (alpha_x_l / VT) * (dB(-dpsi_p_x) * state.p[1:] + dB(dpsi_p_x) * state.p[:-1])
 
         dFp_dpsi_bottom = np.zeros(N)
-        dFp_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (dB(-dpsi_y) * state.p[state.Nx:] + dB(dpsi_y) * state.p[:-state.Nx])
+        dFp_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (dB(-dpsi_p_y) * state.p[state.Nx:] + dB(dpsi_p_y) * state.p[:-state.Nx])
 
         dFp_dpsi_main = -(dFp_dpsi_right + dFp_dpsi_left + dFp_dpsi_top + dFp_dpsi_bottom)
 

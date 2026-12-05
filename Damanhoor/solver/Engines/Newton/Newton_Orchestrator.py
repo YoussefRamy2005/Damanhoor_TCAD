@@ -173,8 +173,8 @@ class NewtonOrchestrator:
                 self.iterations_lim_reached = True
                 break
 
-            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 1.0e10))
-            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 1.0e10))
+            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
+            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
 
 
             # if newton == 5:

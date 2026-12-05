@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "defaults": {
+    "baseline_rel_tol": 1e-4,
+    "baseline_abs_tol": 1e-12,
+    "silvaco_rel_tol": 0.25,
+    "silvaco_abs_tol": 1e-11,
+    "silvaco_abs_compare": true,
+    "log_floor": 1e-12
+  },
+  "cases": {
+    "PN": {
+      "enabled": true,
+      "script": "Test_Cases/PN.py",
+      "baseline": "Baselines/PN.csv",
+      "silvaco_ref": "Silvaco_References/PN.csv",
+      "tags": ["1d", "diode", "pn"],
+      "group_cols": [],
+      "x_col": "Anode Voltage",
+      "y_col": "Anode Current",
+      "plot_log_y": true,
+      "description": "1D PN diode forward bias I-V sweep"
+    },
+    "MOS_CAP": {
+      "enabled": true,
+      "script": "Test_Cases/MOS_CAP.py",
+      "baseline": "Baselines/MOS_CAP.csv",
+      "silvaco_ref": "Silvaco_References/MOS_CAP.csv",
+      "tags": ["1d", "moscap", "fast"],
+      "group_cols": [],
+      "x_col": "Gate Voltage",
+      "y_col": "Gate Current",
+      "plot_log_y": false,
+      "description": "1D MOS capacitor DC gate sweep"
+    },
+    "MOSFET_IDVD": {
+      "enabled": true,
+      "script": "Test_Cases/MOSFET_IDVD.py",
+      "baseline": "Baselines/MOSFET_IDVD.csv",
+      "silvaco_ref": "Silvaco_References/MOSFET_IDVD.csv",
+      "tags": ["2d", "mosfet", "idvd"],
+      "group_cols": ["Gate Voltage"],
+      "x_col": "Drain Voltage",
+      "y_col": "Drain Current",
+      "plot_log_y": false,
+      "description": "Dr. Wael MOSFET ID-VD family of curves across gate voltages"
+    },
+    "MOSFET_IDVG": {
+      "enabled": true,
+      "script": "Test_Cases/MOSFET_IDVG.py",
+      "baseline": "Baselines/MOSFET_IDVG.csv",
+      "silvaco_ref": "Silvaco_References/MOSFET_IDVG.csv",
+      "tags": ["2d", "mosfet", "idvg"],
+      "group_cols": ["Drain Voltage"],
+      "x_col": "Gate Voltage",
+      "y_col": "Drain Current",
+      "plot_log_y": true,
+      "description": "Dr. Wael MOSFET ID-VG transfer curves across drain voltages"
+    },
+    "MOSFET_IDVD_L_Sweep": {
+      "enabled": true,
+      "script": "Test_Cases/MOSFET_IDVD_L_Sweep.py",
+      "baseline": "Baselines/MOSFET_IDVD_L_Sweep.csv",
+      "silvaco_ref": "Silvaco_References/MOSFET_IDVD_L_Sweep.csv",
+      "tags": ["2d", "mosfet", "idvd", "l_sweep"],
+      "group_cols": ["Channel Length (um)"],
+      "x_col": "Drain Voltage",
+      "y_col": "Drain Current",
+      "plot_log_y": false,
+      "description": "Dr. Wael MOSFET ID-VD scaling sweep across channel lengths"
+    },
+    "MOSFET_IDVG_L_Sweep": {
+      "enabled": true,
+      "script": "Test_Cases/MOSFET_IDVG_L_Sweep.py",
+      "baseline": "Baselines/MOSFET_IDVG_L_Sweep.csv",
+      "silvaco_ref": "Silvaco_References/MOSFET_IDVG_L_Sweep.csv",
+      "tags": ["2d", "mosfet", "idvg", "l_sweep"],
+      "group_cols": ["Channel Length (um)", "Drain Voltage"],
+      "x_col": "Gate Voltage",
+      "y_col": "Drain Current",
+      "plot_log_y": true,
+      "description": "Dr. Wael MOSFET ID-VG scaling sweep across channel lengths and drain biases"
+    },
+    "MOSFET_TempSweep": {
+      "enabled": true,
+      "script": "Test_Cases/MOSFET_TempSweep.py",
+      "baseline": "Baselines/MOSFET_TempSweep.csv",
+      "silvaco_ref": "Silvaco_References/MOSFET_TempSweep.csv",
+      "tags": ["2d", "mosfet", "idvg", "temp_sweep"],
+      "group_cols": ["Temperature (K)"],
+      "x_col": "Gate Voltage",
+      "y_col": "Drain Current",
+      "plot_log_y": true,
+      "description": "Dr. Wael MOSFET ID-VG temperature sweep"
+    }
+  }
+}

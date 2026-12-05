@@ -36,6 +36,15 @@ class DeviceState:
         # Older payloads did not carry densities of states.
         self.Nc = payload['physics'].get('Nc_col')
         self.Nv = payload['physics'].get('Nv_col')
+
+        # Precompute BGN quasi-electric field driver: Delta(ln(nie)) on semiconductor edges
+        mask_nie_x = (self.nie[1:] > 0.0) & (self.nie[:-1] > 0.0)
+        self.d_ln_nie_x = np.zeros(self.N_unk - 1)
+        self.d_ln_nie_x[mask_nie_x] = np.log(self.nie[1:][mask_nie_x] / self.nie[:-1][mask_nie_x])
+
+        mask_nie_y = (self.nie[self.Nx:] > 0.0) & (self.nie[:-self.Nx] > 0.0)
+        self.d_ln_nie_y = np.zeros(self.N_unk - self.Nx)
+        self.d_ln_nie_y[mask_nie_y] = np.log(self.nie[self.Nx:][mask_nie_y] / self.nie[:-self.Nx][mask_nie_y])
         
         self.tau_n = payload['physics']['tau_n_col']
         self.tau_p = payload['physics']['tau_p_col']

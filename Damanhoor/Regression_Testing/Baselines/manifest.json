@@ -1,0 +1,76 @@
+{
+  "created_at": "2026-12-04T17:23:34.253750+00:00",
+  "git_commit": "ac57c7bbfa334afdc9d191f61b4fd9e5aa085e9d",
+  "format": "csv",
+  "cases": {
+    "MOSFET_IDVD": {
+      "file": "MOSFET_IDVD.csv",
+      "sha256": "d059307f089ef8d83d23c0d9ccaff1bd93d341319654589967cc378af2e8cfdf",
+      "rows": 211,
+      "columns": [
+        "Gate Voltage",
+        "Drain Voltage",
+        "Drain Current"
+      ]
+    },
+    "MOSFET_IDVD_L_Sweep": {
+      "file": "MOSFET_IDVD_L_Sweep.csv",
+      "sha256": "b631b58928e7fd75712eee6ae4e9d3badd99801ae6f17a48459c6f9cce0ee500",
+      "rows": 146,
+      "columns": [
+        "Channel Length (um)",
+        "Drain Voltage",
+        "Drain Current"
+      ]
+    },
+    "MOSFET_IDVG": {
+      "file": "MOSFET_IDVG.csv",
+      "sha256": "247c35b9bf9785be72f6be31f7487947572d4d21d385a560706bea2a69656a5e",
+      "rows": 153,
+      "columns": [
+        "Drain Voltage",
+        "Gate Voltage",
+        "Drain Current"
+      ]
+    },
+    "MOSFET_IDVG_L_Sweep": {
+      "file": "MOSFET_IDVG_L_Sweep.csv",
+      "sha256": "7031120c8be1b53c35225aad563b9c8fef2e8a01a01b5eaacf4e48cdc63eb813",
+      "rows": 404,
+      "columns": [
+        "Channel Length (um)",
+        "Drain Voltage",
+        "Gate Voltage",
+        "Drain Current"
+      ]
+    },
+    "MOSFET_TempSweep": {
+      "file": "MOSFET_TempSweep.csv",
+      "sha256": "7df049184b8413b62a8295c30195972788239dea269ebc1a9ff3e947b6cce5df",
+      "rows": 204,
+      "columns": [
+        "Temperature (K)",
+        "Gate Voltage",
+        "Drain Current"
+      ]
+    },
+    "MOS_CAP": {
+      "file": "MOS_CAP.csv",
+      "sha256": "057926b724859fd9c4234ab0e757ea0750f293b1a34881e991a974198151014b",
+      "rows": 26,
+      "columns": [
+        "Gate Voltage",
+        "Gate Current"
+      ]
+    },
+    "PN": {
+      "file": "PN.csv",
+      "sha256": "fd76bc86a9e83b8dc3865f44b554f9cae6ad1739520dfac82738d4360f2250c7",
+      "rows": 51,
+      "columns": [
+        "Anode Voltage",
+        "Anode Current"
+      ]
+    }
+  }
+}
