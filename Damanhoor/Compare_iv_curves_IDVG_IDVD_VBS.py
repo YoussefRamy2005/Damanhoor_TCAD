@@ -9,7 +9,7 @@ import mplcursors
 
 # Set True to use a logarithmic current axis.
 # In logarithmic mode, zero-current points are omitted because log(0) is undefined.
-log_plot = True
+log_plot = False
 
 
 def select_files(title):
