@@ -13,7 +13,6 @@ class TCADDataAdapter:
         self.mesher_obj = mesher_obj
         self.nodes = mesher_obj.nodes
         self.edges = mesher_obj.edges
-        self.contact_nodes = mesher_obj.contact_nodes
         self.Outer_boundary_edges = mesher_obj.Outer_boundary_edges
 
         # 1. Extract Square Grid Dimensions
@@ -62,10 +61,6 @@ class TCADDataAdapter:
         self.fvm_mu_p1_y =  np.zeros(self.N_unk-self.Nx)
         self.fvm_mu_p2_y =  np.zeros(self.N_unk-self.Nx)
 
-        self.contact_node_ND =      np.zeros(self.N_unk)
-        self.contact_node_NA =      np.zeros(self.N_unk)
-
-
         self.semi_fvm_fraction = mesher_obj.semi_fvm_fraction if hasattr(mesher_obj, 'semi_fvm_fraction') else [1.0] * self.N_unk
         print(self.semi_fvm_fraction)
         print(hasattr(mesher_obj, 'semi_fvm_fraction'))
@@ -83,9 +78,8 @@ class TCADDataAdapter:
 
         self._edge_diffusibility_epsilon_handling()
 
-        # 6. Dictionary to hold explicit coordinate row indices for contact boundaries
-        # self.contacts[contact_name] = {'nodes', 'voltage'}
-        self.contacts = self._group_contact_nodes()
+        self.ohmic_contacts, self.schottky_contacts = self._group_contact_nodes()
+        self._refresh_ohmic_doping()
         # self.outer_boundaries = [(node_id, boundary_edge (Right, Left, Top, Bottom))]
         self.outer_boundaries = self._get_outer_interface_nodes()
 
@@ -95,6 +89,20 @@ class TCADDataAdapter:
             self.semi_fvm_fraction = self.mesher_obj.semi_fvm_fraction
         self._map_nodes_to_vectors()
         self._edge_diffusibility_epsilon_handling()
+        self._refresh_ohmic_doping()
+
+    @property
+    def contacts(self):
+        """Look up terminals by name. Each entry shares its group's voltage."""
+        return {**self.ohmic_contacts, **self.schottky_contacts}
+
+    def _refresh_ohmic_doping(self):
+        for contact in self.ohmic_contacts.values():
+            indices = contact['nodes']
+            contact['net_doping'] = np.fromiter(
+                ((self.nodes[i].contact_ND or 0.0) - (self.nodes[i].contact_NA or 0.0) for i in indices),
+                dtype=float, count=len(indices),
+            )
 
     def reset_contacts(self, default_voltages=None):
         """Resets all contact voltages to 0.0 V, or to provided per-contact defaults."""
@@ -167,10 +175,6 @@ class TCADDataAdapter:
             #self.Dn[idx] =          node.eff_Dn 
             #self.Dp[idx] =          node.eff_Dp
 
-            self.contact_node_ND[idx] = node.contact_ND if node.contact_ND is not None else 0.0
-            self.contact_node_NA[idx] = node.contact_NA if node.contact_NA is not None else 0.0
-                
-
     def _edge_diffusibility_epsilon_handling(self):
         """
         Maps the pre-calculated edge physics (Epsilon, Dn, Dp) directly 
@@ -233,43 +237,44 @@ class TCADDataAdapter:
 
 
     def _group_contact_nodes(self):
-        """
-        Scans all nodes and groups them by contact name for Dirichlet 
-        boundary condition injection.
-        """
-        contact_temp = {}
-        for idx in self.contact_nodes:
+        """Collect nodes and the boundary data needed by each contact type."""
+        groups = {'OHMIC': {}, 'SCHOTTKY': {}}
+        definitions = {}
+        for contact in self.mesher_obj.contacts:
+            definitions.setdefault(contact['name'], contact)
+        for idx in self.mesher_obj.contact_nodes:
             node = self.nodes[idx]
-            contact_name = node.contact
-            
-            if contact_name not in contact_temp:
-                # Search the list for the contact that matches the contact_name
-                mesher_contact = next(
-                    (c for c in self.mesher_obj.contacts if c['name'] == contact_name), 
-                    None
-                )
-                
-                if mesher_contact is None:
-                    raise ValueError(f"Contact '{contact_name}' not found in mesher object.")
-                
-                contact_temp[contact_name] = {
-                    'nodes': [], 
+            name = node.contact
+            kind = node.contact_type.upper()
+            if kind not in groups:
+                raise ValueError(f"Unsupported contact type '{kind}' on contact '{name}'.")
+            group = groups[kind]
+            if name not in group:
+                definition = definitions.get(name)
+                if definition is None:
+                    raise ValueError(f"Contact '{name}' not found in mesher object.")
+                contact = group[name] = {
+                    'nodes': [],
                     'voltage': node.voltage if node.voltage is not None else 0.0,
-                    'type': node.contact_type,
-                    'x_min': mesher_contact['x_min'], 
-                    'x_max': mesher_contact['x_max'],
-                    'y_min': mesher_contact['y_min'],
-                    'y_max': mesher_contact['y_max'],
-                    'horizontal': mesher_contact.get('horizontal'),
-                    'workfunction': mesher_contact.get('workfunction'),
-                    'barrier_height': mesher_contact.get('barrier_height'),
-                    'v_surf_n': mesher_contact.get('v_surf_n'),
-                    'v_surf_p': mesher_contact.get('v_surf_p'),
+                    'type': kind,
+                    'workfunction': definition.get('workfunction'),
+                    'barrier_height': definition.get('barrier_height'),
                 }
-                
-            contact_temp[contact_name]['nodes'].append(idx)
+                if kind == 'SCHOTTKY':
+                    horizontal = definition.get('horizontal')
+                    if horizontal is None:
+                        width = definition['x_max'] - definition['x_min']
+                        height = definition['y_max'] - definition['y_min']
+                        horizontal = width >= height
+                    contact['horizontal'] = horizontal
+                    contact['v_surf_n'] = definition.get('v_surf_n')
+                    contact['v_surf_p'] = definition.get('v_surf_p')
+            group[name]['nodes'].append(idx)
 
-        return contact_temp
+        overlap = groups['OHMIC'].keys() & groups['SCHOTTKY'].keys()
+        if overlap:
+            raise ValueError(f"Contact names cannot be both ohmic and Schottky: {sorted(overlap)}")
+        return groups['OHMIC'], groups['SCHOTTKY']
     
 
     def _get_outer_interface_nodes(self):
@@ -331,11 +336,8 @@ class TCADDataAdapter:
                 'eps_x':        self.eps_x,
                 'eps_y':        self.eps_y
             },
-            'contact_boundary_conditions': {
-                'contact_node_ND': self.contact_node_ND,
-                'contact_node_NA': self.contact_node_NA
-            },
-            'contacts':         self.contacts,
+            'ohmic_contacts': self.ohmic_contacts,
+            'schottky_contacts': self.schottky_contacts,
             'outer_boundaries': self.outer_boundaries,
             'interface_fractions': self.semi_fvm_fraction
         }

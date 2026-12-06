@@ -17,8 +17,13 @@ class ThermalEquilibrium:
         neutral_contacts = state.ohmic_nodes[:0]
         if self.physics_engine is not None and self.physics_engine.config.carrier_statistics == "fermi":
             fermi_parameters = self._fermi_parameters(state)
-            neutral_contacts = state.ohmic_nodes[state.semiconductor_mask[state.ohmic_nodes]]
-            contact_doping = state.contact_node_ND[neutral_contacts] - state.contact_node_NA[neutral_contacts]
+            is_silicon = state.semiconductor_mask[state.ohmic_nodes]
+            neutral_contacts = state.ohmic_nodes[is_silicon]
+            if hasattr(state, 'ohmic_net_doping'):
+                contact_doping = state.ohmic_net_doping[is_silicon]
+            else:
+                # Saved states from older runs use full-grid contact doping.
+                contact_doping = state.contact_node_ND[neutral_contacts] - state.contact_node_NA[neutral_contacts]
 
         # --- SILVACO EQUILIBRIUM HEADER ---
         print("\ninit            psi   psi ")

@@ -90,7 +90,9 @@ def verify_payload_results(payload):
 
     print("\n--- Boundary Conditions ---")
 
-    contacts = payload['contacts']
+    contacts = payload.get('contacts')
+    if contacts is None:
+        contacts = {**payload['ohmic_contacts'], **payload['schottky_contacts']}
 
     for name, data in contacts.items():
         print(

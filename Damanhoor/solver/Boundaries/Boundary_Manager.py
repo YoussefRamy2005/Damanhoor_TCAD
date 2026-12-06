@@ -15,10 +15,11 @@ class BoundaryManager:
             physics_engine = PhysicsEngine(PhysicsConfig(Eg_universal_model_temperature_dependence=False))
         self.physics_engine = physics_engine
 
-        self.ohmic = {}
-        self.schottky = {}
+        self.ohmic = payload.get('ohmic_contacts', {})
+        self.schottky = payload.get('schottky_contacts', {})
+        self._legacy_contact_doping = payload.get('contact_boundary_conditions', {})
         contact_groups = {'OHMIC': self.ohmic, 'SCHOTTKY': self.schottky}
-        for name, contact in payload['contacts'].items():
+        for name, contact in payload.get('contacts', {}).items():
             kind = contact['type'].upper()
             if kind not in contact_groups:
                 raise ValueError(f"Unsupported contact type '{kind}' on contact '{name}'.")
@@ -34,16 +35,26 @@ class BoundaryManager:
         """Fix the ohmic carrier densities using charge neutrality in silicon."""
         nodes = self._contact_nodes(self.ohmic)
         state.ohmic_nodes = nodes
-        silicon_nodes = nodes[state.semiconductor_mask[nodes]]
+        is_silicon = state.semiconductor_mask[nodes]
+        silicon_nodes = nodes[is_silicon]
+        contact_doping = []
+        for name, contact in self.ohmic.items():
+            ids = np.asarray(contact['nodes'], dtype=int)
+            state.phi[ids] = self._metal_potential(name, contact, intrinsic_workfunction)
+            net_doping = contact.get('net_doping')
+            if net_doping is None:
+                donors = self._legacy_contact_doping.get('contact_node_ND', state.ND)
+                acceptors = self._legacy_contact_doping.get('contact_node_NA', state.NA)
+                net_doping = donors[ids] - acceptors[ids]
+            contact_doping.append(net_doping)
+        state.ohmic_net_doping = np.concatenate(contact_doping) if contact_doping else np.empty(0)
+
         ni = state.nie[silicon_nodes]
-        doping = state.contact_node_ND[silicon_nodes] - state.contact_node_NA[silicon_nodes]
+        doping = state.ohmic_net_doping[is_silicon]
 
         majority = (np.abs(doping) + np.hypot(doping, 2 * ni)) / 2
         minority = np.divide(ni**2, majority, out=ni.copy(), where=majority > 0)
 
-        for name, contact in self.ohmic.items():
-            ids = np.asarray(contact['nodes'], dtype=int)
-            state.phi[ids] = self._metal_potential(name, contact, intrinsic_workfunction)
         state.n[nodes] = state.p[nodes] = 0.0
         state.n[silicon_nodes] = np.where(doping >= 0, majority, minority)
         state.p[silicon_nodes] = np.where(doping >= 0, minority, majority)

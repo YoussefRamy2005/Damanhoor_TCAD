@@ -1,5 +1,4 @@
 import numpy as np
-from Physics import constants
 
 class DeviceState:
     """
@@ -54,11 +53,6 @@ class DeviceState:
         self.Dp_x = payload['physics']['Dp_x']
         self.Dp_y = payload['physics']['Dp_y']
 
-        contact_doping = payload.get('contact_boundary_conditions', {})
-        self.contact_node_ND = contact_doping.get('contact_node_ND', self.ND)
-        self.contact_node_NA = contact_doping.get('contact_node_NA', self.NA)
-
-
         self.semi_fvm_fraction = payload['interface_fractions']
 
         # Node Categorization (e.g., isolating the oxide)
@@ -84,6 +78,7 @@ class DeviceState:
         # ==========================================
         # Contact values are in the same order as the corresponding node IDs.
         self.ohmic_nodes = np.array([], dtype=int)
+        self.ohmic_net_doping = np.array([], dtype=float)
         self.ohmic_phi_bnd = np.array([], dtype=float)
         self.ohmic_n_bnd = np.array([], dtype=float)
         self.ohmic_p_bnd = np.array([], dtype=float)
@@ -112,10 +107,3 @@ class DeviceState:
             self.phi = np.copy(guess_data.phi)
             self.n   = np.copy(guess_data.n)
             self.p   = np.copy(guess_data.p)
-
-        # self.n[self.oxide_idx] = self.p[self.oxide_idx] = 1e60
-        # nodes = self.schottky_nodes
-        # for carriers, equilibrium in ((self.n, self.schottky_n_bnd), (self.p, self.schottky_p_bnd)):
-        #     guess = carriers[nodes]
-        #     invalid = ~np.isfinite(guess) | (guess <= 1e-50)
-        #     carriers[nodes[invalid]] = equilibrium[invalid]

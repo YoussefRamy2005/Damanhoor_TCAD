@@ -118,6 +118,43 @@ class SchottkyContactTests(unittest.TestCase):
         np.testing.assert_array_equal(state.schottky_n_bnd, seed_n[state.schottky_nodes])
         np.testing.assert_array_equal(state.schottky_p_bnd, seed_p[state.schottky_nodes])
 
+    def test_compact_ohmic_doping_matches_legacy_payload(self):
+        physics, adapter = self.make_diode(with_oxide=True)
+        cathode = adapter.contacts["CATHODE"]["nodes"]
+        adapter.nodes[cathode[-1]].contact_ND = 2e16
+        adapter.nodes[cathode[-1]].contact_NA = 5e15
+        adapter.refresh_physics()
+        payload = adapter.get_solver_payload()
+
+        self.assertEqual(set(payload["ohmic_contacts"]), {"CATHODE"})
+        self.assertEqual(set(payload["schottky_contacts"]), {"ANODE", "GATE"})
+        self.assertNotIn("contact_boundary_conditions", payload)
+        self.assertNotIn("net_doping", payload["schottky_contacts"]["ANODE"])
+        compact = DeviceState(payload)
+        BoundaryManager(payload, physics).initialize_device_boundaries(compact)
+        self.assertEqual(compact.ohmic_net_doping.shape, compact.ohmic_nodes.shape)
+        self.assertEqual(compact.ohmic_net_doping[-1], 1.5e16)
+
+        donors = np.zeros(compact.N_unk)
+        acceptors = np.zeros(compact.N_unk)
+        donors[cathode] = [adapter.nodes[i].contact_ND for i in cathode]
+        acceptors[cathode] = [adapter.nodes[i].contact_NA for i in cathode]
+        legacy_payload = dict(payload)
+        legacy_payload.pop("ohmic_contacts")
+        legacy_payload.pop("schottky_contacts")
+        legacy_payload["contacts"] = {name: contact.copy() for name, contact in adapter.contacts.items()}
+        legacy_payload["contacts"]["CATHODE"].pop("net_doping")
+        legacy_payload["contact_boundary_conditions"] = {
+            "contact_node_ND": donors, "contact_node_NA": acceptors,
+        }
+        legacy = DeviceState(legacy_payload)
+        BoundaryManager(legacy_payload, physics).initialize_device_boundaries(legacy)
+
+        np.testing.assert_array_equal(compact.ohmic_net_doping, legacy.ohmic_net_doping)
+        for value in ("ohmic_phi_bnd", "ohmic_n_bnd", "ohmic_p_bnd",
+                      "schottky_phi_bnd", "schottky_s_n", "schottky_s_p"):
+            np.testing.assert_array_equal(getattr(compact, value), getattr(legacy, value))
+
     def test_cold_silicon_and_oxide_contacts_use_material(self):
         constants.SimState.update_temperature(77.0)
         physics, adapter = self.make_diode(with_oxide=True)
