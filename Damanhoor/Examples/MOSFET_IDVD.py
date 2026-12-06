@@ -290,7 +290,7 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat(all_iv_dfs, ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_FIELD_MOBILITY.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_NO_DAMPING.csv")
     combined_df.to_csv(csv_path, index=False)
 
 
