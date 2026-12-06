@@ -58,8 +58,9 @@ $$\frac{\partial \rho}{\partial \phi} = -\frac{q}{V_T} \left( N_A e^{-\phi/V_T} 
 ## 4. Boundary & Interface Conditions
 Accurate simulation requires precise handling of boundaries:
 
-- **Dirichlet Boundary Conditions:** Applied strictly at defined metal contact nodes (e.g., Gate and Bulk). The solver forces the potential at these nodes to match the applied voltage:
-  $$\phi_{contact} = V_{applied}$$
+- **Ohmic contacts** fix potential and carrier densities. On silicon, their zero-bias values come from charge neutrality. Other contact nodes use the metal potential and carry zero carriers.
+- **Schottky contacts** use one metal potential across the contact, shifted by the applied voltage. On silicon, the carrier densities remain unknowns and exchange carriers with the contact by thermionic emission. The exchange references use the contact's zero-bias Boltzmann densities, including the local intrinsic density when bandgap narrowing is enabled.
+- **Metal potential** is set by either `barrier_height` or `workfunction` in eV. Supply one or omit both for zero potential offset. To reproduce the former 0.7 eV default for a Schottky contact on silicon, set `barrier_height=0.7` explicitly.
 - **Interface Conditions (Oxide-Silicon):** At the boundary between two different materials, Gauss's law is applied to ensure the continuity of the electric displacement field ($D$):
   $$\epsilon_{ox} \frac{\partial \phi}{\partial y}\bigg\vert{}_{ox} = \epsilon_{Si} \frac{\partial \phi}{\partial y}\bigg\vert{}_{Si}$$
 
@@ -145,11 +146,14 @@ This section provides a detailed reference for all main classes and their access
         *   `x_min, x_max, y_min, y_max` (float): Spatial boundaries.
     *   **Returns:** `None`
 
-*   **`add_contact(name, location, start_pos, end_pos)`**
+*   **`add_contact(name, x_min=None, x_max=None, y_min=None, y_max=None, type='ohmic', tolerance=1e-5, workfunction=None, barrier_height=None, v_surf_n=None, v_surf_p=None)`**
     *   **Args:**
         *   `name` (str): Name of the contact (e.g., "Gate").
-        *   `location` (str): 'top', 'bottom', 'left', or 'right'.
-        *   `start_pos, end_pos` (float): Coordinates along the chosen surface.
+        *   `x_min, x_max, y_min, y_max` (float): Contact bounds in µm.
+        *   `type` (str): `'ohmic'` or `'schottky'`.
+        *   `tolerance` (float): Tolerance for matching mesh nodes to the bounds in µm.
+        *   `workfunction`, `barrier_height` (float): Alternative metal contact inputs in eV. Supply at most one.
+        *   `v_surf_n`, `v_surf_p` (float): Optional Schottky exchange velocities in cm/s. The default values come from the Richardson constants.
     *   **Returns:** `None`
 
 *   **`set_contact_voltage(contact_name, voltage)`**

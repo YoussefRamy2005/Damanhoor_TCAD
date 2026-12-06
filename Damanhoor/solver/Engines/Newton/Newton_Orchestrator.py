@@ -55,6 +55,9 @@ class NewtonOrchestrator:
         constants.SimState.T = constants.SimState.T
         VT = constants.SimState.VT
         N = self.state.N_unk
+        has_schottky = len(getattr(self.state, 'schottky_nodes', ())) > 0
+        # Thermionic current is sensitive to small changes in the contact densities.
+        density_floor = 1e10 if has_schottky else 4.5e13
 
         # 1. Extract the initial state to local variables
         phi_curr = self.state.phi
@@ -134,7 +137,8 @@ class NewtonOrchestrator:
             # Limit the coupled direction before applying the variable transform.
             max_step = 5.0 * VT
             step_fraction = 1.0
-            if transport_slopes is not None and self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI'):
+            if ((has_schottky or transport_slopes is not None)
+                    and self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI')):
                 if self.solving_variable == 'QUASI_FERMI':
                     log_n_step = (dx_phi - dx_var_n) / VT
                     log_p_step = (dx_var_p - dx_phi) / VT
@@ -195,8 +199,8 @@ class NewtonOrchestrator:
                 self.iterations_lim_reached = True
                 break
 
-            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
-            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
+            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, density_floor))
+            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, density_floor))
 
 
             # if newton == 5:

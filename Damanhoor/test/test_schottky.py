@@ -9,6 +9,7 @@ from Mesh.Interface_handling import InterfaceHandler
 from Mesh.Property_Assigner import PropertyAssigner
 from Mesh.mesher import DeviceMesher
 from Physics import constants
+from Physics.materials import silicon
 from Physics.models_config import PhysicsConfig
 from Physics.physics_engine import PhysicsEngine
 from solver.Boundaries.Boundary_Manager import BoundaryManager
@@ -21,13 +22,14 @@ class SchottkyContactTests(unittest.TestCase):
         self.addCleanup(constants.SimState.update_temperature, constants.SimState.T)
         constants.SimState.update_temperature(300.0)
 
-    def make_diode(self, contact_bounds=(0.0, 0.0, 0.0, 1.0), with_oxide=False, **contact_options):
+    def make_diode(self, contact_bounds=(0.0, 0.0, 0.0, 1.0), with_oxide=False, *,
+                   barrier_height=0.7, bandgap_narrowing=False, **contact_options):
         mesh = DeviceMesher()
         mesh.add_x_region(start=0.0, end=1.0, h1=0.1, ratio=1.0)
         mesh.add_y_region(start=0.0, end=1.0, h1=0.1, ratio=1.0)
         mesh.add_device_region("silicon", 0.0, 1.0, 0.0, 1.0)
         mesh.add_doping_region("n", 1e16, 0.0, 1.0, 0.0, 1.0)
-        mesh.add_contact("anode", *contact_bounds, type="schottky", barrier_height=0.7, **contact_options)
+        mesh.add_contact("anode", *contact_bounds, type="schottky", barrier_height=barrier_height, **contact_options)
         mesh.add_contact("cathode", 1.0, 1.0, 0.0, 1.0)
         if with_oxide:
             mesh.add_device_region("oxide", 0.3, 0.7, 0.0, 0.2)
@@ -36,7 +38,7 @@ class SchottkyContactTests(unittest.TestCase):
         physics = PhysicsEngine(PhysicsConfig(
             field_dependent_mobility=False,
             con_srh_recombination=False,
-            bgn_KLAASSEN=False,
+            bgn_KLAASSEN=bandgap_narrowing,
         ))
         with redirect_stdout(StringIO()):
             mesh.generate_nodes()
@@ -116,6 +118,43 @@ class SchottkyContactTests(unittest.TestCase):
         np.testing.assert_array_equal(state.schottky_n_bnd, seed_n[state.schottky_nodes])
         np.testing.assert_array_equal(state.schottky_p_bnd, seed_p[state.schottky_nodes])
 
+    def test_compact_ohmic_doping_matches_legacy_payload(self):
+        physics, adapter = self.make_diode(with_oxide=True)
+        cathode = adapter.contacts["CATHODE"]["nodes"]
+        adapter.nodes[cathode[-1]].contact_ND = 2e16
+        adapter.nodes[cathode[-1]].contact_NA = 5e15
+        adapter.refresh_physics()
+        payload = adapter.get_solver_payload()
+
+        self.assertEqual(set(payload["ohmic_contacts"]), {"CATHODE"})
+        self.assertEqual(set(payload["schottky_contacts"]), {"ANODE", "GATE"})
+        self.assertNotIn("contact_boundary_conditions", payload)
+        self.assertNotIn("net_doping", payload["schottky_contacts"]["ANODE"])
+        compact = DeviceState(payload)
+        BoundaryManager(payload, physics).initialize_device_boundaries(compact)
+        self.assertEqual(compact.ohmic_net_doping.shape, compact.ohmic_nodes.shape)
+        self.assertEqual(compact.ohmic_net_doping[-1], 1.5e16)
+
+        donors = np.zeros(compact.N_unk)
+        acceptors = np.zeros(compact.N_unk)
+        donors[cathode] = [adapter.nodes[i].contact_ND for i in cathode]
+        acceptors[cathode] = [adapter.nodes[i].contact_NA for i in cathode]
+        legacy_payload = dict(payload)
+        legacy_payload.pop("ohmic_contacts")
+        legacy_payload.pop("schottky_contacts")
+        legacy_payload["contacts"] = {name: contact.copy() for name, contact in adapter.contacts.items()}
+        legacy_payload["contacts"]["CATHODE"].pop("net_doping")
+        legacy_payload["contact_boundary_conditions"] = {
+            "contact_node_ND": donors, "contact_node_NA": acceptors,
+        }
+        legacy = DeviceState(legacy_payload)
+        BoundaryManager(legacy_payload, physics).initialize_device_boundaries(legacy)
+
+        np.testing.assert_array_equal(compact.ohmic_net_doping, legacy.ohmic_net_doping)
+        for value in ("ohmic_phi_bnd", "ohmic_n_bnd", "ohmic_p_bnd",
+                      "schottky_phi_bnd", "schottky_s_n", "schottky_s_p"):
+            np.testing.assert_array_equal(getattr(compact, value), getattr(legacy, value))
+
     def test_cold_silicon_and_oxide_contacts_use_material(self):
         constants.SimState.update_temperature(77.0)
         physics, adapter = self.make_diode(with_oxide=True)
@@ -130,10 +169,36 @@ class SchottkyContactTests(unittest.TestCase):
         self.assertEqual(set(state.schottky_nodes), set(anode) | set(gate_corners))
         self.assertFalse(set(anode) & set(state.oxide_idx))
         self.assertFalse(set(gate) & set(state.ohmic_nodes))
-        np.testing.assert_array_equal(state.phi[gate[~state.semiconductor_mask[gate]]], 0.0)
+        np.testing.assert_array_equal(state.phi[gate], 0.0)
         self.assertIn(gate_center, state.oxide_idx)
         self.assertIn(gate_center, state.schottky_contact_nodes)
         self.assertEqual(state.n[gate_center], 0.0)
+
+    def test_barrier_and_workfunction_are_alternative_inputs(self):
+        physics, adapter = self.make_diode()
+        barrier = self.initialize(physics, adapter)
+        workfunction = silicon.affinity + 0.7
+        physics, adapter = self.make_diode(barrier_height=None, workfunction=workfunction)
+        metal = self.initialize(physics, adapter)
+        np.testing.assert_array_equal(metal.schottky_phi_bnd, barrier.schottky_phi_bnd)
+        np.testing.assert_array_equal(metal.schottky_n_bnd, barrier.schottky_n_bnd)
+        np.testing.assert_array_equal(metal.schottky_p_bnd, barrier.schottky_p_bnd)
+
+        physics, adapter = self.make_diode(workfunction=workfunction)
+        with self.assertRaisesRegex(ValueError, "ANODE.*either barrier_height or workfunction"):
+            self.initialize(physics, adapter)
+
+    def test_bandgap_narrowing_diode_is_current_free_at_zero_bias(self):
+        physics, adapter = self.make_diode(bandgap_narrowing=True)
+        with redirect_stdout(StringIO()):
+            sweep = DCSweep(adapter, "newton", physics)
+            points = sweep.run_sweep("anode", 0.0, 0.0, 0, solving_variable="logarithmic")
+            voltage, current = sweep.extract_iv_data(points, "anode")
+        self.assertEqual(voltage, [0.0])
+        self.assertLess(abs(current[0]), 1e-18)
+        state = points[0]["state_data"]
+        np.testing.assert_allclose(state.n[state.schottky_nodes], state.schottky_n_bnd, rtol=1e-6)
+        np.testing.assert_allclose(state.p[state.schottky_nodes], state.schottky_p_bnd, rtol=1e-6)
 
     def test_surface_velocity_validation(self):
         mesh = DeviceMesher()
