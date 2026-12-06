@@ -87,6 +87,7 @@ class DeviceState:
         self.ohmic_phi_bnd = np.array([], dtype=float)
         self.ohmic_n_bnd = np.array([], dtype=float)
         self.ohmic_p_bnd = np.array([], dtype=float)
+        
         self.schottky_contact_nodes = np.array([], dtype=int)
         self.schottky_phi_bnd = np.array([], dtype=float)
 
