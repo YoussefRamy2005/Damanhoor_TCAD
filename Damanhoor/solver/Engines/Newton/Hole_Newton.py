@@ -148,15 +148,18 @@ class HoleNewton:
         Jp_edge_x = current_dict['Jp_x']
         Jp_edge_y = current_dict['Jp_y']
 
-        E_edge_x = dpsi_x * VT / state.dx
-        E_edge_y = dpsi_y * VT / state.dy
+        E_edge_x = -dpsi_x * VT / state.dx
+        E_edge_x[horizontal_fix] = 0.0
+        E_edge_y = -dpsi_y * VT / state.dy
 
 
         generation_main_diag, generation_b = self.physics_engine.get_generation(
             n = state.n, p = state.p, 
             E_edge_x=E_edge_x, E_edge_y=E_edge_y,
             Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
-            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y
+            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y,
+            dx=state.dx, dy=state.dy,
+            contact_nodes=state.ohmic_nodes,
         )
 
         F_p -= generation_b

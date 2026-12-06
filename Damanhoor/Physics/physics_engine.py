@@ -165,13 +165,38 @@ class PhysicsEngine:
         return main_diag, b_vec
 
 
-    def get_generation(self, n, p, E_edge_x, E_edge_y, Jn_edge_x, Jn_edge_y, Jp_edge_x, Jp_edge_y):
+    def get_generation(
+        self,
+        n,
+        p,
+        E_edge_x,
+        E_edge_y,
+        Jn_edge_x,
+        Jn_edge_y,
+        Jp_edge_x,
+        Jp_edge_y,
+        dx=None,
+        dy=None,
+        contact_nodes=None,
+    ):
         # Engine controls which Generation models are added to the matrices
-        main_diag = np.zeros_like(n)
-        b_vec = np.zeros_like(n)
+        main_diag = np.zeros_like(n, dtype=float)
+        b_vec = np.zeros_like(n, dtype=float)
 
         if self.config.linear_impact_ionization:
-            diag_gen, b_gen = calculate_impact_ionization(n, p, E_edge_x, E_edge_y, Jn_edge_x, Jn_edge_y, Jp_edge_x, Jp_edge_y)
+            diag_gen, b_gen = calculate_impact_ionization(
+                n,
+                p,
+                E_edge_x,
+                E_edge_y,
+                Jn_edge_x,
+                Jn_edge_y,
+                Jp_edge_x,
+                Jp_edge_y,
+                dx=dx,
+                dy=dy,
+                contact_nodes=contact_nodes,
+            )
             main_diag += diag_gen
             b_vec += b_gen
 
