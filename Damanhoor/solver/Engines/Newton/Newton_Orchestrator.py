@@ -81,7 +81,10 @@ class NewtonOrchestrator:
         for newton in range(1, max_iter + 1):
             
             # 2. Update Physics first using current variables
-            self.state_dependent_physics.update_all_state_dependent_models(phi_curr, n_curr, p_curr)
+            transport_slopes = self.state_dependent_physics.update_all_state_dependent_models(
+                phi_curr, n_curr, p_curr, linearize=True
+            )
+            electron_slopes, hole_slopes = transport_slopes if transport_slopes is not None else (None, None)
             
             # Sync local variables into state so the engines read the correct values
             self.state.phi = phi_curr
@@ -90,8 +93,8 @@ class NewtonOrchestrator:
 
             # 3. Ask Engines for Physics (Calculates residuals and derivatives)
             F_psi, V_psi = self.poisson_engine.compute_equation(self.state)
-            F_n, V_n = self.electron_engine.compute_equation(self.state)
-            F_p, V_p = self.hole_engine.compute_equation(self.state)
+            F_n, V_n = self.electron_engine.compute_equation(self.state, electron_slopes)
+            F_p, V_p = self.hole_engine.compute_equation(self.state, hole_slopes)
             
             # 4. Assemble the Global System
             F_sys = np.zeros(3 * N)
@@ -126,18 +129,6 @@ class NewtonOrchestrator:
             dx_var_n = dx[1::3]
             dx_var_p = dx[2::3]
 
-            # # Clamp the potential update to prevent exponential explosions
-            # max_step = 5.0 * constants.SimState.VT
-            # dx_phi = np.clip(dx_phi, -max_step, max_step)
-
-
-
-
-            ############## test damping factor for the coupled direction
-
-
-
-
             # In exponential carrier coordinates a large step can overflow or
             # deplete a node so far that the next Jacobian becomes singular.
             # Limit the coupled direction before applying the variable transform.
@@ -161,14 +152,6 @@ class NewtonOrchestrator:
             else:
                 dx_phi = np.clip(dx_phi, -max_step, max_step)
 
-
-
-
-
-
-
-
-            
             phi_new = phi_curr + dx_phi
 
             # 7. Calculate Potential Error (Always absolute error in Volts)
@@ -260,7 +243,6 @@ class NewtonOrchestrator:
             if step_fraction == 1.0 and err_phi < tol_phi and err_n < tol_n_var and err_p < tol_p_var:
                 print("-" * 55)
                 break
-
                 
             if newton == max_iter:
                 self.iterations_lim_reached = True

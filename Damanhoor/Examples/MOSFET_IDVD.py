@@ -27,7 +27,7 @@ if __name__ == "__main__":
     #Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
         doping_dependent_mobility =  True,
-        field_dependent_mobility = False,
+        field_dependent_mobility = True,
         
         # Recombination Models
         srh_recombination = False,
@@ -290,7 +290,7 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat(all_iv_dfs, ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_NO_DAMPING.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_FIELD_MOBILITY_FINAL.csv")
     combined_df.to_csv(csv_path, index=False)
 
 
