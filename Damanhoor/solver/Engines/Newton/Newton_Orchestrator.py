@@ -129,9 +129,48 @@ class NewtonOrchestrator:
             dx_var_n = dx[1::3]
             dx_var_p = dx[2::3]
 
-            # Clamp the potential update to prevent exponential explosions
-            max_step = 5.0 * constants.SimState.VT
-            dx_phi = np.clip(dx_phi, -max_step, max_step)
+            # # Clamp the potential update to prevent exponential explosions
+            # max_step = 5.0 * constants.SimState.VT
+            # dx_phi = np.clip(dx_phi, -max_step, max_step)
+
+
+
+
+            ############## test damping factor for the coupled direction
+
+
+
+
+            # In exponential carrier coordinates a large step can overflow or
+            # deplete a node so far that the next Jacobian becomes singular.
+            # Limit the coupled direction before applying the variable transform.
+            max_step = 5.0 * VT
+            step_fraction = 1.0
+            if transport_slopes is not None and self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI'):
+                if self.solving_variable == 'QUASI_FERMI':
+                    log_n_step = (dx_phi - dx_var_n) / VT
+                    log_p_step = (dx_var_p - dx_phi) / VT
+                else:
+                    log_n_step, log_p_step = dx_var_n, dx_var_p
+                semi = self.state.non_oxide_idx
+                largest_log_step = max(np.max(np.abs(log_n_step[semi]), initial=0.0),
+                                       np.max(np.abs(log_p_step[semi]), initial=0.0))
+                max_log_density_step = 2.0  # at most a factor of exp(2) in either density
+                step_fraction = 1.0 / max(1.0, np.max(np.abs(dx_phi)) / max_step,
+                                          largest_log_step / max_log_density_step)
+                dx_phi = dx_phi * step_fraction
+                dx_var_n = dx_var_n * step_fraction
+                dx_var_p = dx_var_p * step_fraction
+            else:
+                dx_phi = np.clip(dx_phi, -max_step, max_step)
+
+
+
+
+
+
+
+
             
             phi_new = phi_curr + dx_phi
 
@@ -221,9 +260,10 @@ class NewtonOrchestrator:
 
         
             # 9. Check Convergence
-            if err_phi < tol_phi and err_n < tol_n_var and err_p < tol_p_var:
+            if step_fraction == 1.0 and err_phi < tol_phi and err_n < tol_n_var and err_p < tol_p_var:
                 print("-" * 55)
                 break
+
                 
             if newton == max_iter:
                 self.iterations_lim_reached = True

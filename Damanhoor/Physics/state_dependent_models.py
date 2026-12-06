@@ -85,6 +85,7 @@ class StateDependentModels:
         if linearize:
             # At zero drop use the symmetric slope of the absolute field.
             dfield_ddrop = np.divide(np.sign(delta_phi), spacing, out=np.zeros_like(spacing), where=valid_edges)
+            # dfield_ddrop = np.divide(1.0, spacing, out=np.zeros_like(spacing), where=valid_edges)
 
         diffusivities = []
         derivatives = []
