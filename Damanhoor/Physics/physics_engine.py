@@ -123,12 +123,13 @@ class PhysicsEngine:
         else:
             return mu0
 
-    def get_field_dependent_mobility(self, mu_low_field, E_field, carrier_type='n'):
+    def get_field_dependent_mobility(self, mu_low_field, E_field, carrier_type='n', *, linearize=False):
         # Engine controls Field-Dependent Mobility flag
         if self.config.field_dependent_mobility:
-            return calculate_field_dependent_mobility(mu_low_field, E_field, carrier_type)
-        else:
-            return mu_low_field
+            return calculate_field_dependent_mobility(mu_low_field, E_field, carrier_type, linearize=linearize)
+        if linearize:
+            return mu_low_field, np.zeros_like(mu_low_field, dtype=float)
+        return mu_low_field
 
     def get_diffusion_coefficient(self, mu):
         """

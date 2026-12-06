@@ -1,3 +1,4 @@
+import argparse
 import os
 import sys
 import pandas as pd
@@ -22,12 +23,15 @@ from Plot.save_data import save_simulation
 
 plt.ion()
 if __name__ == "__main__":
-
+    parser = argparse.ArgumentParser(description="Run the MOSFET drain-current versus drain-voltage sweeps.")
+    parser.add_argument("--field-dependent-mobility", action="store_true",
+                        help="Use field-dependent mobility and its Newton derivative.")
+    args = parser.parse_args()
 
     #Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
         doping_dependent_mobility =  True,
-        field_dependent_mobility = False,
+        field_dependent_mobility = args.field_dependent_mobility,
         
         # Recombination Models
         srh_recombination = False,

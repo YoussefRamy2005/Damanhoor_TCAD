@@ -170,6 +170,22 @@ class SchottkyContactTests(unittest.TestCase):
             self.assertTrue(np.all(np.isfinite(state.n) & (state.n > 0.0)))
             self.assertTrue(np.all(np.isfinite(state.p) & (state.p > 0.0)))
 
+    def test_field_mobility_newton_converges_without_cutback(self):
+        for variable in ("logarithmic", "quasi_fermi"):
+            with self.subTest(variable=variable):
+                physics, adapter = self.make_diode()
+                physics.config.field_dependent_mobility = True
+                sweep = DCSweep(adapter, "newton", physics)
+                with redirect_stdout(StringIO()):
+                    points = sweep.run_sweep("anode", -0.1, 0.1, 4, solving_variable=variable,
+                                             cutback_config=False)
+                    voltage, anode = sweep.extract_iv_data(points, "anode")
+                    _, cathode = sweep.extract_iv_data(points, "cathode")
+                np.testing.assert_allclose(voltage, np.linspace(-0.1, 0.1, 5), atol=1e-12)
+                self.assertTrue(np.isfinite(anode).all() and np.isfinite(cathode).all())
+                self.assertGreater(anode[-1], 0.0)
+                np.testing.assert_allclose(anode[-1], -cathode[-1], rtol=1e-4)
+
     def test_quasi_fermi_newton_converges_without_cutback(self):
         physics, adapter = self.make_diode()
         sweep = DCSweep(adapter, "newton", physics)
