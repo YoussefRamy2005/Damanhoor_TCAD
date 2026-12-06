@@ -35,7 +35,11 @@ def run_mosfet_idvd_l_sweep_regression():
 
     for L in channel_lengths:
         print(f"\n=== Running MOSFET_IDVD_L_Sweep for L = {L} um ===")
-        mesher, physics_engine, adapter = build_dr_wael_mosfet(channel_length=L, temperature=300.0)
+        mesher, physics_engine, adapter = build_dr_wael_mosfet(
+            channel_length=L,
+            temperature=300.0,
+            mesh_mode='silvaco',
+        )
         sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine=physics_engine)
 
         gate_states = ramp_contact_states(

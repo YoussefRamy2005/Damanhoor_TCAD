@@ -51,13 +51,31 @@ def create_dr_wael_physics_config():
     )
 
 
-def build_dr_wael_mosfet(channel_length=10.0, temperature=300.0, physics_config=None):
+SILVACO_L_MID_SPAC = {0.2: 0.02, 0.7: 0.05, 2.0: 0.1}
+
+
+def _add_silvaco_segment(add_region_fn, start, end, h_start, h_end):
+    """Add a geometric-ratio grid segment matching Silvaco ATLAS loc/spac interpolation."""
+    width = float(end) - float(start)
+    if abs(float(h_start) - float(h_end)) < 1e-12:
+        add_region_fn(start=start, end=end, h1=h_start, ratio=1.0)
+    else:
+        ratio = (width - float(h_start)) / (width - float(h_end))
+        add_region_fn(start=start, end=end, h1=h_start, ratio=ratio)
+
+
+def build_dr_wael_mosfet(
+    channel_length=10.0,
+    temperature=300.0,
+    physics_config=None,
+    mesh_mode='erfc',
+):
     """
     Build the MOSFET_DrWael structure, mesh, and solver adapter.
 
     Geometry and doping match Examples/MOSFET_DrWael.py (Tox = 250 A = 0.025 um,
     Tsi = 1.5 um, Na = 1e16 cm^-3, Nd = 1e22 cm^-3, ohmic S/D/G/B contacts),
-    parameterized by channel_length (um) and simulation temperature (K).
+    parameterized by channel_length (um), temperature (K), and mesh_mode ('erfc' or 'silvaco').
     """
     constants.SimState.update_temperature(float(temperature))
     config = physics_config if physics_config is not None else create_dr_wael_physics_config()
@@ -70,15 +88,27 @@ def build_dr_wael_mosfet(channel_length=10.0, temperature=300.0, physics_config=
     x_drn_start = x_src_end + L
     x_total = x_drn_start + 1.0
 
-    # 1. Spatial Grid (X: Source, Channel Left, Channel Right, Drain)
-    mesher.add_x_region(start=0.0, end=x_src_end, h1=0.005, method='erfc', center=x_src_end, h_max=0.1, encroach=2.0)
-    mesher.add_x_region(start=x_src_end, end=x_mid, h1=0.005, method='erfc', center=x_src_end, h_max=0.1, encroach=2.0)
-    mesher.add_x_region(start=x_mid, end=x_drn_start, h1=0.005, method='erfc', center=x_drn_start, h_max=0.1, encroach=2.0)
-    mesher.add_x_region(start=x_drn_start, end=x_total, h1=0.005, method='erfc', center=x_drn_start, h_max=0.1, encroach=2.0)
+    # 1. Spatial Grid (X: Source, Channel Left, Channel Right, Drain; Y: Oxide, Silicon)
+    if mesh_mode == 'silvaco':
+        mid_spac = SILVACO_L_MID_SPAC.get(round(L, 6), min(0.1, round(0.1 * L, 4)))
+        _add_silvaco_segment(mesher.add_x_region, 0.0, x_src_end, 0.1, 0.005)
+        _add_silvaco_segment(mesher.add_x_region, x_src_end, x_mid, 0.005, mid_spac)
+        _add_silvaco_segment(mesher.add_x_region, x_mid, x_drn_start, mid_spac, 0.005)
+        _add_silvaco_segment(mesher.add_x_region, x_drn_start, x_total, 0.005, 0.1)
 
-    # Y-Axis: Tox = 250 A = 0.025 um, Silicon substrate = 1.5 um
-    mesher.add_y_region(start=-0.025, end=0.0, h1=0.001, ratio=1.0)
-    mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
+        _add_silvaco_segment(mesher.add_y_region, -0.025, 0.0, 0.001, 0.001)
+        _add_silvaco_segment(mesher.add_y_region, 0.0, 1.5, 0.001, 0.2)
+    elif mesh_mode == 'erfc':
+        mesher.add_x_region(start=0.0, end=x_src_end, h1=0.005, method='erfc', center=x_src_end, h_max=0.1, encroach=2.0)
+        mesher.add_x_region(start=x_src_end, end=x_mid, h1=0.005, method='erfc', center=x_src_end, h_max=0.1, encroach=2.0)
+        mesher.add_x_region(start=x_mid, end=x_drn_start, h1=0.005, method='erfc', center=x_drn_start, h_max=0.1, encroach=2.0)
+        mesher.add_x_region(start=x_drn_start, end=x_total, h1=0.005, method='erfc', center=x_drn_start, h_max=0.1, encroach=2.0)
+
+        # Y-Axis: Tox = 250 A = 0.025 um, Silicon substrate = 1.5 um
+        mesher.add_y_region(start=-0.025, end=0.0, h1=0.001, ratio=1.0)
+        mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
+    else:
+        raise ValueError(f"Unsupported mesh_mode '{mesh_mode}'. Expected 'erfc' or 'silvaco'.")
 
     # 2. Material Regions
     mesher.add_device_region(name="Oxide", x_min=x_src_end, x_max=x_drn_start, y_min=-0.025, y_max=0.0, color="lightblue")

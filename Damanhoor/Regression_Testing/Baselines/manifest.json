@@ -1,6 +1,6 @@
 {
-  "created_at": "2026-12-04T17:23:34.253750+00:00",
-  "git_commit": "ac57c7bbfa334afdc9d191f61b4fd9e5aa085e9d",
+  "created_at": "2026-12-06T15:38:22.063259+00:00",
+  "git_commit": "bde2f2b868d7bd9e1bd47a009af70afa42a76a66-dirty",
   "format": "csv",
   "cases": {
     "MOSFET_IDVD": {
@@ -15,8 +15,18 @@
     },
     "MOSFET_IDVD_L_Sweep": {
       "file": "MOSFET_IDVD_L_Sweep.csv",
-      "sha256": "b631b58928e7fd75712eee6ae4e9d3badd99801ae6f17a48459c6f9cce0ee500",
-      "rows": 146,
+      "sha256": "8ce0a0308038f82442185ec73b51371a07da6942ad73ebe2a747b483e74c4eea",
+      "rows": 126,
+      "columns": [
+        "Channel Length (um)",
+        "Drain Voltage",
+        "Drain Current"
+      ]
+    },
+    "MOSFET_IDVD_L_Sweep_no_fldmob": {
+      "file": "MOSFET_IDVD_L_Sweep_no_fldmob.csv",
+      "sha256": "bac953fa90e8a70b9d98e0c9edff56f1f5043e944f10edf8a1b8309be7c7707e",
+      "rows": 126,
       "columns": [
         "Channel Length (um)",
         "Drain Voltage",
@@ -35,8 +45,19 @@
     },
     "MOSFET_IDVG_L_Sweep": {
       "file": "MOSFET_IDVG_L_Sweep.csv",
-      "sha256": "7031120c8be1b53c35225aad563b9c8fef2e8a01a01b5eaacf4e48cdc63eb813",
-      "rows": 404,
+      "sha256": "1d8fab240c73b0b4e54440c332bd7f3c157f820ddd02503855eecc0ec3f31322",
+      "rows": 369,
+      "columns": [
+        "Channel Length (um)",
+        "Drain Voltage",
+        "Gate Voltage",
+        "Drain Current"
+      ]
+    },
+    "MOSFET_IDVG_L_Sweep_no_fldmob": {
+      "file": "MOSFET_IDVG_L_Sweep_no_fldmob.csv",
+      "sha256": "a3a11848e78385013c801db4c5a83ad1b9d20e7d0b4540c9df08ce48fad12f72",
+      "rows": 369,
       "columns": [
         "Channel Length (um)",
         "Drain Voltage",

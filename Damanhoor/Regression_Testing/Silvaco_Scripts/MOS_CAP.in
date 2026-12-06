@@ -1,0 +1,32 @@
+# Silvaco ATLAS deck matching Damanhoor/Regression_Testing/Test_Cases/MOS_CAP.py
+# Device: 1D MOS capacitor (Oxide 0..0.1 um, P-Si 0.1..1.0 um, Na = 1e16 cm^-3)
+# Output: Silvaco_MOS_CAP.log (electrodes in order: 1=gate, 2=base)
+
+go atlas
+
+mesh space.mult=1.0
+x.mesh loc=0.0 spac=0.005
+x.mesh loc=0.1 spac=0.005
+x.mesh loc=1.0 spac=0.01
+y.mesh loc=0.0 spac=0.1
+y.mesh loc=1.0 spac=0.1
+
+region num=1 material=oxide   x.min=0.0 x.max=0.1 y.min=0.0 y.max=1.0
+region num=2 material=silicon x.min=0.1 x.max=1.0 y.min=0.0 y.max=1.0
+
+# Electrode declaration order: 1=gate, 2=base
+electrode name=gate x.min=0.0 x.max=0.0 y.min=0.0 y.max=1.0
+electrode name=base x.min=1.0 x.max=1.0 y.min=0.0 y.max=1.0
+
+doping uniform p.type conc=1.0e16 x.min=0.1 x.max=1.0 y.min=0.0 y.max=1.0
+
+# Matches MOS_CAP.py: Arora mobility, Con-SRH, Klaassen BGN, Universal Eg(T), Ohmic Gate default
+models temp=300 arora consrh bgn.klaassen print
+
+method gummel
+solve init
+log outf=Silvaco_MOS_CAP.log
+solve vgate=0.0 vstep=0.1 vfinal=2.5 name=gate
+log off
+
+quit

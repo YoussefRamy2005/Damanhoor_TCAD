@@ -9,7 +9,7 @@ CSV-only regression benchmarking suite for verifying simulator accuracy against 
 - `benchmarks.json` — Registry of benchmark scripts, curve schemas (`group_cols`, `x_col`, `y_col`), tags, and tolerances.
 - `run_regression.py` — Runner, CSV comparator, Silvaco interpolator/comparator, plot generator, and Markdown report writer.
 - `Baselines/` — Frozen reference `.csv` outputs and `manifest.json` (`git_commit`, `sha256`, `rows`, `columns`).
-- `Silvaco_References/` — Optional Silvaco ATLAS exports (`<CaseName>.csv`), automatically compared when present and skipped otherwise.
+- `Silvaco_References/` — Optional Silvaco ATLAS exports (`Silvaco_<CaseName>.csv`), automatically compared when present and skipped otherwise.
 - `Results/` — Default output directory when running scripts directly outside `run_regression.py`.
 - `Runs/<tag>/` — Isolated per-run outputs (`csv/`, `plots/`, `logs/`, `report.md`, `summary.json`), ignored by Git.
 
@@ -43,4 +43,4 @@ python run_regression.py --strict-silvaco
 1. Create `Test_Cases/<NewCase>.py` and call `save_test_outputs("<NewCase>", iv_df, ...)`.
 2. Add an entry for `<NewCase>` inside `cases` in `benchmarks.json`.
 3. Run `python run_regression.py --only <NewCase> --update-baseline` to generate and freeze `Baselines/<NewCase>.csv` and update `Baselines/manifest.json`.
-4. *(Optional)* Drop Silvaco's export as `Silvaco_References/<NewCase>.csv` whenever ready.
+4. *(Optional)* Drop Silvaco's export as `Silvaco_References/Silvaco_<NewCase>.csv` whenever ready.

@@ -1,0 +1,124 @@
+# Silvaco ATLAS deck matching Damanhoor/Regression_Testing/Test_Cases/MOSFET_IDVD_L_Sweep_no_fldmob.py
+# Device: MOSFET_DrWael (L in [0.2, 0.7, 2.0] um, Tox = 0.025 um, Tsi = 1.5 um, T = 300 K)
+# Mobility: Arora only (NO fldmob / Caughey-Thomas field-dependent mobility)
+# Sweep: VG = 2.0 V, VD = 0 -> 4.0 V (40 steps)
+# Outputs: Silvaco_MOSFET_IDVD_L_Sweep_no_fldmob_L0.2.log, Silvaco_MOSFET_IDVD_L_Sweep_no_fldmob_L0.7.log, Silvaco_MOSFET_IDVD_L_Sweep_no_fldmob_L2.0.log
+
+# =========================================================
+# Block 1: Channel Length L = 0.2 um
+# =========================================================
+go atlas
+
+mesh space.mult=1.0
+x.mesh loc=0.0 spac=0.1
+x.mesh loc=1.0 spac=0.005
+x.mesh loc=1.1 spac=0.02
+x.mesh loc=1.2 spac=0.005
+x.mesh loc=2.2 spac=0.1
+
+y.mesh loc=-0.025 spac=0.001
+y.mesh loc=0.0    spac=0.001
+y.mesh loc=1.5    spac=0.2
+
+region num=1 material=oxide   x.min=1.0 x.max=1.2 y.min=-0.025 y.max=0.0
+region num=2 material=silicon x.min=0.0 x.max=2.2 y.min=0.0    y.max=1.5
+region num=3 material=air     x.min=0.0 x.max=1.0 y.min=-0.025 y.max=0.0
+region num=4 material=air     x.min=1.2 x.max=2.2 y.min=-0.025 y.max=0.0
+
+electrode name=source    x.min=0.0 x.max=1.0 y.min=0.0    y.max=0.0
+electrode name=drain     x.min=1.2 x.max=2.2 y.min=0.0    y.max=0.0
+electrode name=gate      x.min=1.0 x.max=1.2 y.min=-0.025 y.max=-0.025
+electrode name=substrate x.min=0.0 x.max=2.2 y.min=1.5    y.max=1.5
+
+doping uniform p.type conc=1.0e16 x.min=0.0 x.max=2.2 y.min=0.0 y.max=1.5
+doping uniform n.type conc=1.0e22 x.min=0.0 x.max=1.0 y.min=0.0 y.max=0.2
+doping uniform n.type conc=1.0e22 x.min=1.2 x.max=2.2 y.min=0.0 y.max=0.2
+
+models temp=300 arora consrh print
+
+method newton
+solve init
+solve vgate=0.0 vstep=0.05 vfinal=2.0 name=gate
+log outf=Silvaco_MOSFET_IDVD_L_Sweep_no_fldmob_L0.2.log
+solve vdrain=0.0 vstep=0.1 vfinal=4.0 name=drain
+log off
+
+# =========================================================
+# Block 2: Channel Length L = 0.7 um
+# =========================================================
+go atlas
+
+mesh space.mult=1.0
+x.mesh loc=0.0  spac=0.1
+x.mesh loc=1.0  spac=0.005
+x.mesh loc=1.35 spac=0.05
+x.mesh loc=1.7  spac=0.005
+x.mesh loc=2.7  spac=0.1
+
+y.mesh loc=-0.025 spac=0.001
+y.mesh loc=0.0    spac=0.001
+y.mesh loc=1.5    spac=0.2
+
+region num=1 material=oxide   x.min=1.0 x.max=1.7 y.min=-0.025 y.max=0.0
+region num=2 material=silicon x.min=0.0 x.max=2.7 y.min=0.0    y.max=1.5
+region num=3 material=air     x.min=0.0 x.max=1.0 y.min=-0.025 y.max=0.0
+region num=4 material=air     x.min=1.7 x.max=2.7 y.min=-0.025 y.max=0.0
+
+electrode name=source    x.min=0.0 x.max=1.0 y.min=0.0    y.max=0.0
+electrode name=drain     x.min=1.7 x.max=2.7 y.min=0.0    y.max=0.0
+electrode name=gate      x.min=1.0 x.max=1.7 y.min=-0.025 y.max=-0.025
+electrode name=substrate x.min=0.0 x.max=2.7 y.min=1.5    y.max=1.5
+
+doping uniform p.type conc=1.0e16 x.min=0.0 x.max=2.7 y.min=0.0 y.max=1.5
+doping uniform n.type conc=1.0e22 x.min=0.0 x.max=1.0 y.min=0.0 y.max=0.2
+doping uniform n.type conc=1.0e22 x.min=1.7 x.max=2.7 y.min=0.0 y.max=0.2
+
+models temp=300 arora consrh print
+
+method newton
+solve init
+solve vgate=0.0 vstep=0.05 vfinal=2.0 name=gate
+log outf=Silvaco_MOSFET_IDVD_L_Sweep_no_fldmob_L0.7.log
+solve vdrain=0.0 vstep=0.1 vfinal=4.0 name=drain
+log off
+
+# =========================================================
+# Block 3: Channel Length L = 2.0 um
+# =========================================================
+go atlas
+
+mesh space.mult=1.0
+x.mesh loc=0.0 spac=0.1
+x.mesh loc=1.0 spac=0.005
+x.mesh loc=2.0 spac=0.1
+x.mesh loc=3.0 spac=0.005
+x.mesh loc=4.0 spac=0.1
+
+y.mesh loc=-0.025 spac=0.001
+y.mesh loc=0.0    spac=0.001
+y.mesh loc=1.5    spac=0.2
+
+region num=1 material=oxide   x.min=1.0 x.max=3.0 y.min=-0.025 y.max=0.0
+region num=2 material=silicon x.min=0.0 x.max=4.0 y.min=0.0    y.max=1.5
+region num=3 material=air     x.min=0.0 x.max=1.0 y.min=-0.025 y.max=0.0
+region num=4 material=air     x.min=3.0 x.max=4.0 y.min=-0.025 y.max=0.0
+
+electrode name=source    x.min=0.0 x.max=1.0 y.min=0.0    y.max=0.0
+electrode name=drain     x.min=3.0 x.max=4.0 y.min=0.0    y.max=0.0
+electrode name=gate      x.min=1.0 x.max=3.0 y.min=-0.025 y.max=-0.025
+electrode name=substrate x.min=0.0 x.max=4.0 y.min=1.5    y.max=1.5
+
+doping uniform p.type conc=1.0e16 x.min=0.0 x.max=4.0 y.min=0.0 y.max=1.5
+doping uniform n.type conc=1.0e22 x.min=0.0 x.max=1.0 y.min=0.0 y.max=0.2
+doping uniform n.type conc=1.0e22 x.min=3.0 x.max=4.0 y.min=0.0 y.max=0.2
+
+models temp=300 arora consrh print
+
+method newton
+solve init
+solve vgate=0.0 vstep=0.05 vfinal=2.0 name=gate
+log outf=Silvaco_MOSFET_IDVD_L_Sweep_no_fldmob_L2.0.log
+solve vdrain=0.0 vstep=0.1 vfinal=4.0 name=drain
+log off
+
+quit

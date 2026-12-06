@@ -1,0 +1,66 @@
+# Silvaco ATLAS deck matching Damanhoor/Regression_Testing/Test_Cases/MOSFET_IDVG.py
+# Device: MOSFET_DrWael (L = 10 um, Tox = 0.025 um, Tsi = 1.5 um, Na = 1e16, Nd = 1e22, T = 300 K)
+# Sweep: VD in [0.1, 1.0, 5.0] V; VG = -2.0 -> 4.0 V (50 steps)
+# Outputs: Silvaco_MOSFET_IDVG_VD0.1.log, Silvaco_MOSFET_IDVG_VD1.0.log, Silvaco_MOSFET_IDVG_VD5.0.log
+
+go atlas
+
+mesh space.mult=1.0
+x.mesh loc=0.0  spac=0.1
+x.mesh loc=1.0  spac=0.005
+x.mesh loc=6.0  spac=0.1
+x.mesh loc=11.0 spac=0.005
+x.mesh loc=12.0 spac=0.1
+
+y.mesh loc=-0.025 spac=0.001
+y.mesh loc=0.0    spac=0.001
+y.mesh loc=1.5    spac=0.2
+
+region num=1 material=oxide   x.min=1.0  x.max=11.0 y.min=-0.025 y.max=0.0
+region num=2 material=silicon x.min=0.0  x.max=12.0 y.min=0.0    y.max=1.5
+region num=3 material=air     x.min=0.0  x.max=1.0  y.min=-0.025 y.max=0.0
+region num=4 material=air     x.min=11.0 x.max=12.0 y.min=-0.025 y.max=0.0
+
+# Electrode declaration order: 1=source, 2=drain, 3=gate, 4=substrate
+electrode name=source    x.min=0.0  x.max=1.0  y.min=0.0    y.max=0.0
+electrode name=drain     x.min=11.0 x.max=12.0 y.min=0.0    y.max=0.0
+electrode name=gate      x.min=1.0  x.max=11.0 y.min=-0.025 y.max=-0.025
+electrode name=substrate x.min=0.0  x.max=12.0 y.min=1.5    y.max=1.5
+
+doping uniform p.type conc=1.0e16 x.min=0.0  x.max=12.0 y.min=0.0 y.max=1.5
+doping uniform n.type conc=1.0e22 x.min=0.0  x.max=1.0  y.min=0.0 y.max=0.2
+doping uniform n.type conc=1.0e22 x.min=11.0 x.max=12.0 y.min=0.0 y.max=0.2
+
+models temp=300 arora fldmob consrh print
+
+method newton
+solve init
+
+# Ramp Drain sequentially and save bias states
+solve vdrain=0.0 vstep=0.02 vfinal=0.1 name=drain
+save outf=Silvaco_MOSFET_IDVG_vd0.1.str
+solve vdrain=0.1 vstep=0.05 vfinal=1.0 name=drain
+save outf=Silvaco_MOSFET_IDVG_vd1.0.str
+solve vdrain=1.0 vstep=0.05 vfinal=5.0 name=drain
+save outf=Silvaco_MOSFET_IDVG_vd5.0.str
+
+# Sweep Gate -2.0 -> 4.0 V at each VD
+load inf=Silvaco_MOSFET_IDVG_vd0.1.str master
+solve vgate=0.0 vstep=-0.1 vfinal=-2.0 name=gate
+log outf=Silvaco_MOSFET_IDVG_VD0.1.log
+solve vgate=-2.0 vstep=0.12 vfinal=4.0 name=gate
+log off
+
+load inf=Silvaco_MOSFET_IDVG_vd1.0.str master
+solve vgate=0.0 vstep=-0.1 vfinal=-2.0 name=gate
+log outf=Silvaco_MOSFET_IDVG_VD1.0.log
+solve vgate=-2.0 vstep=0.12 vfinal=4.0 name=gate
+log off
+
+load inf=Silvaco_MOSFET_IDVG_vd5.0.str master
+solve vgate=0.0 vstep=-0.1 vfinal=-2.0 name=gate
+log outf=Silvaco_MOSFET_IDVG_VD5.0.log
+solve vgate=-2.0 vstep=0.12 vfinal=4.0 name=gate
+log off
+
+quit
