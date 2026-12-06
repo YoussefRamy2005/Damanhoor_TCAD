@@ -36,6 +36,8 @@ class TCADDataAdapter:
         self.N_A_col =      np.zeros(self.N_unk)
         self.eps_col =      np.zeros(self.N_unk)
         self.nie_col =      np.zeros(self.N_unk)
+        self.Nc_col =       np.zeros(self.N_unk)
+        self.Nv_col =       np.zeros(self.N_unk)
         self.semiconductor_mask = np.zeros(self.N_unk, dtype=bool)
         self.tau_n_col =    np.zeros(self.N_unk)
         self.tau_p_col =    np.zeros(self.N_unk)
@@ -87,6 +89,22 @@ class TCADDataAdapter:
         # self.outer_boundaries = [(node_id, boundary_edge (Right, Left, Top, Bottom))]
         self.outer_boundaries = self._get_outer_interface_nodes()
 
+    def refresh_physics(self):
+        """Re-maps node and edge physical properties after a physics or temperature update."""
+        if hasattr(self.mesher_obj, 'semi_fvm_fraction'):
+            self.semi_fvm_fraction = self.mesher_obj.semi_fvm_fraction
+        self._map_nodes_to_vectors()
+        self._edge_diffusibility_epsilon_handling()
+
+    def reset_contacts(self, default_voltages=None):
+        """Resets all contact voltages to 0.0 V, or to provided per-contact defaults."""
+        defaults = {name.upper(): float(v) for name, v in (default_voltages or {}).items()}
+        unknown = [name for name in defaults if name not in self.contacts]
+        if unknown:
+            raise ValueError(f"Unknown contact(s) in default_voltages: {unknown}")
+        for name, info in self.contacts.items():
+            info['voltage'] = defaults.get(name, 0.0)
+
 
     def _calculate_grid_spacing(self):
         """
@@ -137,6 +155,8 @@ class TCADDataAdapter:
             self.N_A_col[idx] =     node.eff_N_A
             #self.eps_col[idx] =     node.eff_epsilon if node.eff_epsilon is not None else 11.7 * 8.854e-14  # Default to Silicon permittivity if undefined, scaled for cm
             self.nie_col[idx] =     node.eff_nie if node.eff_nie is not None else 1.0e10  # Default intrinsic carrier concentration for Silicon at 300K
+            self.Nc_col[idx] =      node.Nc
+            self.Nv_col[idx] =      node.Nv
             regions = node.region_name.values() if isinstance(node.region_name, dict) else (node.region_name,)
             self.semiconductor_mask[idx] = any(
                 MaterialDB.PROPS.get(region, {}).get('category') == 'SEMICONDUCTOR'
@@ -297,6 +317,8 @@ class TCADDataAdapter:
                 'N_A_col':      self.N_A_col,
                 'eps_col':      self.eps_col,
                 'nie_col':      self.nie_col,
+                'Nc_col':       self.Nc_col,
+                'Nv_col':       self.Nv_col,
                 'semiconductor_mask': self.semiconductor_mask,
                 'tau_n_col':    self.tau_n_col,
                 'tau_p_col':    self.tau_p_col,

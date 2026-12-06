@@ -40,6 +40,8 @@ class ContinuityEngine:
         # 1. Potential differences (Electric Field Driver)
         psi_x = (phi_new[1:] - phi_new[:-1]) / VT
         psi_y = (phi_new[state.Nx:] - phi_new[:-state.Nx]) / VT
+        psi_n_x = psi_x + getattr(state, 'd_ln_nie_x', 0.0)
+        psi_n_y = psi_y + getattr(state, 'd_ln_nie_y', 0.0)
 
         # 2. Diffusivity Coefficients
         alpha_x_r = self.q * state.Dn_x / (state.dx * state.cv_x[:-1])
@@ -55,16 +57,16 @@ class ContinuityEngine:
 
         # 3. Main-diagonal Assembly
         main_diag_n = np.zeros(state.N_unk)
-        main_diag_n[:-1]       += (alpha_x_r * B(-psi_x))
-        main_diag_n[1:]        += (alpha_x_l * B(psi_x))
-        main_diag_n[:-state.Nx] += (alpha_y_t * B(-psi_y))
-        main_diag_n[state.Nx:]  += (alpha_y_b * B(psi_y))
+        main_diag_n[:-1]       += (alpha_x_r * B(-psi_n_x))
+        main_diag_n[1:]        += (alpha_x_l * B(psi_n_x))
+        main_diag_n[:-state.Nx] += (alpha_y_t * B(-psi_n_y))
+        main_diag_n[state.Nx:]  += (alpha_y_b * B(psi_n_y))
 
         # 4. Off-diagonals Assembly
-        v_right = -alpha_x_r * B(psi_x)
-        v_left  = -alpha_x_l * B(-psi_x)
-        v_up    = -alpha_y_t * B(psi_y)
-        v_down  = -alpha_y_b * B(-psi_y)
+        v_right = -alpha_x_r * B(psi_n_x)
+        v_left  = -alpha_x_l * B(-psi_n_x)
+        v_up    = -alpha_y_t * B(psi_n_y)
+        v_down  = -alpha_y_b * B(-psi_n_y)
         
         b_n = np.zeros(state.N_unk)
 
@@ -83,14 +85,17 @@ class ContinuityEngine:
         Jp_edge_x = current_dict['Jp_x']
         Jp_edge_y = current_dict['Jp_y']
 
-        E_edge_x = psi_x * VT / state.dx
-        E_edge_y = psi_y * VT / state.dy
+        E_edge_x = -psi_x * VT / state.dx
+        E_edge_x[horizontal_fix] = 0.0
+        E_edge_y = -psi_y * VT / state.dy
 
         generation_main_diag, generation_b = self.physics_engine.get_generation(
             n = n_old, p = p_old, 
             E_edge_x=E_edge_x, E_edge_y=E_edge_y,
             Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
-            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y
+            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y,
+            dx=state.dx, dy=state.dy,
+            contact_nodes=state.ohmic_nodes,
         )
 
         main_diag_n += generation_main_diag
@@ -125,6 +130,8 @@ class ContinuityEngine:
         # 1. Potential differences (Electric Field Driver)
         psi_x = (phi_new[1:] - phi_new[:-1]) / VT
         psi_y = (phi_new[state.Nx:] - phi_new[:-state.Nx]) / VT
+        psi_p_x = psi_x - getattr(state, 'd_ln_nie_x', 0.0)
+        psi_p_y = psi_y - getattr(state, 'd_ln_nie_y', 0.0)
 
         # 2. Diffusivity Coefficients
         alpha_x_p_r = self.q * state.Dp_x / (state.dx * state.cv_x[:-1])
@@ -139,16 +146,16 @@ class ContinuityEngine:
 
         # 3. Main-diagonal Assembly
         main_diag_p = np.zeros(state.N_unk)
-        main_diag_p[:-1]       += (alpha_x_p_r * B(psi_x))
-        main_diag_p[1:]        += (alpha_x_p_l * B(-psi_x))
-        main_diag_p[:-state.Nx] += (alpha_y_p_t * B(psi_y))
-        main_diag_p[state.Nx:]  += (alpha_y_p_b * B(-psi_y))
+        main_diag_p[:-1]       += (alpha_x_p_r * B(psi_p_x))
+        main_diag_p[1:]        += (alpha_x_p_l * B(-psi_p_x))
+        main_diag_p[:-state.Nx] += (alpha_y_p_t * B(psi_p_y))
+        main_diag_p[state.Nx:]  += (alpha_y_p_b * B(-psi_p_y))
 
         # 4. Off-diagonals Assembly
-        v_right_p = -alpha_x_p_r * B(-psi_x)
-        v_left_p  = -alpha_x_p_l * B(psi_x)
-        v_up_p    = -alpha_y_p_t * B(-psi_y)
-        v_down_p  = -alpha_y_p_b * B(psi_y)
+        v_right_p = -alpha_x_p_r * B(-psi_p_x)
+        v_left_p  = -alpha_x_p_l * B(psi_p_x)
+        v_up_p    = -alpha_y_p_t * B(-psi_p_y)
+        v_down_p  = -alpha_y_p_b * B(psi_p_y)
 
         b_p = np.zeros(state.N_unk)
 
@@ -167,15 +174,18 @@ class ContinuityEngine:
         Jp_edge_x = current_dict['Jp_x']
         Jp_edge_y = current_dict['Jp_y']
 
-        E_edge_x = psi_x * VT / state.dx
-        E_edge_y = psi_y * VT / state.dy
+        E_edge_x = -psi_x * VT / state.dx
+        E_edge_x[horizontal_fix] = 0.0
+        E_edge_y = -psi_y * VT / state.dy
 
 
         generation_main_diag, generation_b = self.physics_engine.get_generation(
             n = n_old, p = p_old, 
             E_edge_x=E_edge_x, E_edge_y=E_edge_y,
             Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
-            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y
+            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y,
+            dx=state.dx, dy=state.dy,
+            contact_nodes=state.ohmic_nodes,
         )
 
         main_diag_p += generation_main_diag

@@ -1,0 +1,71 @@
+# Silvaco ATLAS deck matching Damanhoor/Regression_Testing/Test_Cases/MOSFET_IDVD.py
+# Device: MOSFET_DrWael (L = 10 um, Tox = 0.025 um, Tsi = 1.5 um, Na = 1e16, Nd = 1e22, T = 300 K)
+# Sweep: VG in [1.0, 2.0, 3.0, 4.0] V; VD = 0 -> 5.0 V (50 steps)
+# Outputs: Silvaco_MOSFET_IDVD_VG1.0.log, Silvaco_MOSFET_IDVD_VG2.0.log, Silvaco_MOSFET_IDVD_VG3.0.log, Silvaco_MOSFET_IDVD_VG4.0.log
+
+go atlas
+
+mesh space.mult=1.0
+x.mesh loc=0.0  spac=0.1
+x.mesh loc=1.0  spac=0.005
+x.mesh loc=6.0  spac=0.1
+x.mesh loc=11.0 spac=0.005
+x.mesh loc=12.0 spac=0.1
+
+y.mesh loc=-0.025 spac=0.001
+y.mesh loc=0.0    spac=0.001
+y.mesh loc=1.5    spac=0.2
+
+region num=1 material=oxide   x.min=1.0  x.max=11.0 y.min=-0.025 y.max=0.0
+region num=2 material=silicon x.min=0.0  x.max=12.0 y.min=0.0    y.max=1.5
+region num=3 material=air     x.min=0.0  x.max=1.0  y.min=-0.025 y.max=0.0
+region num=4 material=air     x.min=11.0 x.max=12.0 y.min=-0.025 y.max=0.0
+
+# Electrode declaration order: 1=source, 2=drain, 3=gate, 4=substrate
+electrode name=source    x.min=0.0  x.max=1.0  y.min=0.0    y.max=0.0
+electrode name=drain     x.min=11.0 x.max=12.0 y.min=0.0    y.max=0.0
+electrode name=gate      x.min=1.0  x.max=11.0 y.min=-0.025 y.max=-0.025
+electrode name=substrate x.min=0.0  x.max=12.0 y.min=1.5    y.max=1.5
+
+doping uniform p.type conc=1.0e16 x.min=0.0  x.max=12.0 y.min=0.0 y.max=1.5
+doping uniform n.type conc=1.0e22 x.min=0.0  x.max=1.0  y.min=0.0 y.max=0.2
+doping uniform n.type conc=1.0e22 x.min=11.0 x.max=12.0 y.min=0.0 y.max=0.2
+
+# Matches MOSFET_DrWael: Arora + FLDMOB + Con-SRH + Universal Eg(T), Ohmic/Neutral Gate default, no BGN
+models temp=300 arora fldmob consrh print
+
+method newton
+solve init
+
+# Ramp Gate sequentially and save bias states
+solve vgate=0.0 vstep=0.05 vfinal=1.0 name=gate
+save outf=Silvaco_MOSFET_IDVD_vg1.str
+solve vgate=1.0 vstep=0.05 vfinal=2.0 name=gate
+save outf=Silvaco_MOSFET_IDVD_vg2.str
+solve vgate=2.0 vstep=0.05 vfinal=3.0 name=gate
+save outf=Silvaco_MOSFET_IDVD_vg3.str
+solve vgate=3.0 vstep=0.05 vfinal=4.0 name=gate
+save outf=Silvaco_MOSFET_IDVD_vg4.str
+
+# Sweep Drain 0 -> 5.0 V at each VG
+load inf=Silvaco_MOSFET_IDVD_vg1.str master
+log outf=Silvaco_MOSFET_IDVD_VG1.0.log
+solve vdrain=0.0 vstep=0.1 vfinal=5.0 name=drain
+log off
+
+load inf=Silvaco_MOSFET_IDVD_vg2.str master
+log outf=Silvaco_MOSFET_IDVD_VG2.0.log
+solve vdrain=0.0 vstep=0.1 vfinal=5.0 name=drain
+log off
+
+load inf=Silvaco_MOSFET_IDVD_vg3.str master
+log outf=Silvaco_MOSFET_IDVD_VG3.0.log
+solve vdrain=0.0 vstep=0.1 vfinal=5.0 name=drain
+log off
+
+load inf=Silvaco_MOSFET_IDVD_vg4.str master
+log outf=Silvaco_MOSFET_IDVD_VG4.0.log
+solve vdrain=0.0 vstep=0.1 vfinal=5.0 name=drain
+log off
+
+quit

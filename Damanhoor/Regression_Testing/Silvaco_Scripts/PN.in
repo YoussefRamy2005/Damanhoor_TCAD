@@ -1,0 +1,32 @@
+# Silvaco ATLAS deck matching Damanhoor/Regression_Testing/Test_Cases/PN.py
+# Device: 1D Si P-N diode (x = 0..10 um, junction at x = 5 um, Na = Nd = 1e17 cm^-3)
+# Output: Silvaco_PN.log (electrodes in order: 1=anode, 2=cathode)
+
+go atlas
+
+mesh space.mult=1.0
+x.mesh loc=0.0  spac=0.01
+x.mesh loc=10.0 spac=0.01
+y.mesh loc=0.0  spac=0.1
+y.mesh loc=1.0  spac=0.1
+
+region num=1 material=silicon x.min=0.0 x.max=10.0 y.min=0.0 y.max=1.0
+
+# Electrode declaration order defines log column order: 1=anode, 2=cathode
+electrode name=anode   x.min=0.0  x.max=0.0  y.min=0.0 y.max=1.0
+electrode name=cathode x.min=10.0 x.max=10.0 y.min=0.0 y.max=1.0
+
+doping uniform p.type conc=1.0e17 x.min=0.0 x.max=5.0  y.min=0.0 y.max=1.0
+doping uniform n.type conc=1.0e17 x.min=5.0 x.max=10.0 y.min=0.0 y.max=1.0
+
+# Matches PN.py: Arora mobility, Con-SRH, Klaassen BGN, Universal Eg(T), Selberherr II
+models temp=300 arora consrh bgn.klaassen print
+impact selb
+
+method newton
+solve init
+log outf=Silvaco_PN.log
+solve vanode=0.0 vstep=0.02 vfinal=1.0 name=anode
+log off
+
+quit

@@ -203,13 +203,16 @@ if __name__ == "__main__":
     sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine = physics_engine)
 
 
+    
+    index = -1
+    V_last = 0
     final_state_gate_bias = []
-    index = 0
-
-    Gate_bias = sweeper.run_sweep(
+    for VG in [1, 2, 3, 4]:
+        index += 1
+        Gate_bias = sweeper.run_sweep(
             contact_name="gate",
-            v_start=0,    # Accumulation regime for P-type substrate.
-            v_stop=2,      # Strong inversion regime.
+            v_start=V_last,    # Accumulation regime for P-type substrate.
+            v_stop=VG,      # Strong inversion regime.
             num_steps=20,     # Increase the number of steps for smoother convergence.
             max_steps = 201,
             cutback_config = True,
@@ -219,20 +222,20 @@ if __name__ == "__main__":
             solving_variable = 'quasi_fermi',
             ext_initial_guess = final_state_gate_bias[-1] if index > 0 else None
         )
-    
-    index += 1
-    V_last = 2  # Update V_last for the next iteration
+
+        V_last = VG  # Update V_last for the next iteration
         # 3. Extract the final solver to plot the Heatmaps and spatial distribution
-    final_state_gate_bias.append(Gate_bias[-1]['state_data'])
+        final_state_gate_bias.append(Gate_bias[-1]['state_data'])
 
 
 
     all_iv_dfs = []
     index = 0
+    for VG in [1, 2, 3, 4]:
 
-    sweeper.adapter.contacts['GATE']['voltage'] = 2
+        sweeper.adapter.contacts['GATE']['voltage'] = VG
 
-    Drain_bias = sweeper.run_sweep(
+        Drain_bias = sweeper.run_sweep(
             contact_name="drain",
             v_start=0,    # Accumulation regime for P-type substrate.
             v_stop=4,      # Strong inversion regime.
@@ -246,20 +249,20 @@ if __name__ == "__main__":
             ext_initial_guess = final_state_gate_bias[index]
         )
 
-    index += 1
+        index += 1
 
 
-        # 3. Extract the final solver to plot the Heatmaps and spatial distribution
-    voltages, currents = sweeper.extract_iv_data(Drain_bias, 'Drain')
+            # 3. Extract the final solver to plot the Heatmaps and spatial distribution
+        voltages, currents = sweeper.extract_iv_data(Drain_bias, 'Drain')
 
-    all_iv_dfs.append(pd.DataFrame({
-            'Gate Voltage': 2,
-            'Drain Voltage': voltages,
-            'Drain Current': currents
-        }))
+        all_iv_dfs.append(pd.DataFrame({
+                'Gate Voltage': VG,
+                'Drain Voltage': voltages,
+                'Drain Current': currents
+            }))
 
-    final_state_drain_bias = Drain_bias[-1]['state_data']
-    sweep_results = Drain_bias
+        final_state_drain_bias = Drain_bias[-1]['state_data']
+        sweep_results = Drain_bias
 
 
         # # 2. Extract I-V Data for plotting
@@ -287,7 +290,7 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat(all_iv_dfs, ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_batata_doping_bnd_nodes_300_10^10_schottky_ohmic_test.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_FIELD_MOBILITY.csv")
     combined_df.to_csv(csv_path, index=False)
 
 
