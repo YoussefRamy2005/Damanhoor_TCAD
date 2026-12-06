@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# TCAD regression testing ephemeral outputs (keep Baselines/ and Silvaco_References/ tracked)
+Damanhoor/Regression_Testing/Runs/
+Damanhoor/Regression_Testing/**/*.dat
+~$*.docx

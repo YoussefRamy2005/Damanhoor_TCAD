@@ -50,7 +50,7 @@ class NewtonOrchestrator:
     # ==========================================
     # Main Solver Routines
     # ==========================================
-    def solve_newton_loop(self, max_iter=20, tol_phi=1e-5, tol_n_var=1e-5, tol_p_var=1e-5):
+    def solve_newton_loop(self, max_iter=25, tol_phi=1e-5, tol_n_var=1e-5, tol_p_var=1e-5):
         """Executes the Fully Coupled Drift-Diffusion Newton-Raphson loop."""
         constants.SimState.T = constants.SimState.T
         VT = constants.SimState.VT
@@ -173,8 +173,8 @@ class NewtonOrchestrator:
                 self.iterations_lim_reached = True
                 break
 
-            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 1.0e10))
-            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 1.0e10))
+            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
+            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
 
 
             # if newton == 5:
