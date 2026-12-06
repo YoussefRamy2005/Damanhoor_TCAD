@@ -47,62 +47,56 @@ class StateDependentModels:
             self.mu_n1_y = self.mu_n2_y = None
             self.mu_p1_y = self.mu_p2_y = None
 
-    def update_all_state_dependent_models(self, phi,n,p):
-        """
-        Updates all state-dependent models (mobility, diffusivity, recombination) 
-        based on the current potential.
-        This method modifies the state's arrays in place.
-        """
-        # 1. Update Transport Coefficients (Diffusivities)
-        updated_Dn_x, updated_Dn_y, updated_Dp_x, updated_Dp_y = self.update_transport_coefficients(phi)
-        
-        self.state.Dn_x = updated_Dn_x
-        self.state.Dn_y = updated_Dn_y
-        self.state.Dp_x = updated_Dp_x
-        self.state.Dp_y = updated_Dp_y
+    def update_all_state_dependent_models(self, phi, n, p, *, linearize=False):
+        """Refresh edge diffusivities and optionally return their Newton slopes."""
+        linearize = linearize and self.config.field_dependent_mobility
+        diffusivities, derivatives = self._evaluate_transport(phi, linearize)
+        self.state.Dn_x, self.state.Dn_y, self.state.Dp_x, self.state.Dp_y = diffusivities
+        return derivatives
 
     def update_transport_coefficients(self, phi):
-        """
-        Calculates field-dependent diffusivities based on the current potential.
-        Returns the updated Dn_x, Dn_y, Dp_x, Dp_y arrays.
-        """
-        # 1. Calculate Electric Fields on edges (|E| = |-dphi/dx|)
-        E_x = np.divide(np.abs(phi[1:] - phi[:-1]), self.state.dx, out=np.zeros_like(self.state.dx), where=self.state.dx > 0)
+        """Return field-dependent diffusivities in the order Dn_x, Dn_y, Dp_x, Dp_y."""
+        diffusivities, _ = self._evaluate_transport(phi, linearize=False)
+        return diffusivities
 
-        if self.state.Ny > 1:
-            E_y = np.divide(np.abs(phi[self.state.Nx:] - phi[:-self.state.Nx]), self.state.dy, out=np.zeros_like(self.state.dy), where=self.state.dy > 0)
-        else:
-            E_y = 0
-
-        # 2. Update Mobilities per sub-control volume using Caughey-Thomas, then FVM-average
-        mu_n_x = (
-            self.w1_x * self.physics_engine.get_field_dependent_mobility(self.mu_n1_x, E_x, carrier_type='n')
-            + self.w2_x * self.physics_engine.get_field_dependent_mobility(self.mu_n2_x, E_x, carrier_type='n')
+    def _evaluate_transport(self, phi, linearize):
+        (Dn_x, Dp_x), (dDn_x, dDp_x) = self._axis_diffusivities(
+            np.diff(phi), self.state.dx,
+            (self.w1_x, self.w2_x), (self.mu_n1_x, self.mu_n2_x), (self.mu_p1_x, self.mu_p2_x),
+            linearize,
         )
-        mu_p_x = (
-            self.w1_x * self.physics_engine.get_field_dependent_mobility(self.mu_p1_x, E_x, carrier_type='p')
-            + self.w2_x * self.physics_engine.get_field_dependent_mobility(self.mu_p2_x, E_x, carrier_type='p')
-        )
-
+        Dn_y = Dp_y = dDn_y = dDp_y = None
         if self.state.Ny > 1:
-            mu_n_y = (
-                self.w1_y * self.physics_engine.get_field_dependent_mobility(self.mu_n1_y, E_y, carrier_type='n')
-                + self.w2_y * self.physics_engine.get_field_dependent_mobility(self.mu_n2_y, E_y, carrier_type='n')
+            nx = self.state.Nx
+            (Dn_y, Dp_y), (dDn_y, dDp_y) = self._axis_diffusivities(
+                phi[nx:] - phi[:-nx], self.state.dy,
+                (self.w1_y, self.w2_y), (self.mu_n1_y, self.mu_n2_y), (self.mu_p1_y, self.mu_p2_y),
+                linearize,
             )
-            mu_p_y = (
-                self.w1_y * self.physics_engine.get_field_dependent_mobility(self.mu_p1_y, E_y, carrier_type='p')
-                + self.w2_y * self.physics_engine.get_field_dependent_mobility(self.mu_p2_y, E_y, carrier_type='p')
-            )
-        else:
-            mu_n_y = None
-            mu_p_y = None
 
-        # 3. Convert back to Diffusivities using the dynamic Thermal Voltage (Supports Temp Sweep)
-        current_VT = constants.SimState.VT
+        derivatives = ((dDn_x, dDn_y), (dDp_x, dDp_y)) if linearize else None
+        return (Dn_x, Dn_y, Dp_x, Dp_y), derivatives
 
-        Dn_x = mu_n_x * current_VT
-        Dn_y = mu_n_y * current_VT if mu_n_y is not None else None
-        Dp_x = mu_p_x * current_VT
-        Dp_y = mu_p_y * current_VT if mu_p_y is not None else None
+    def _axis_diffusivities(self, delta_phi, spacing, weights, electron_mobility, hole_mobility, linearize):
+        """Average each edge's two sub-volumes and differentiate by phi_end - phi_start."""
+        valid_edges = spacing > 0
+        field = np.divide(np.abs(delta_phi), spacing, out=np.zeros_like(spacing), where=valid_edges)
+        thermal_voltage = constants.SimState.VT
+        if linearize:
+            # At zero drop use the symmetric slope of the absolute field.
+            dfield_ddrop = np.divide(np.sign(delta_phi), spacing, out=np.zeros_like(spacing), where=valid_edges)
 
-        return Dn_x, Dn_y, Dp_x, Dp_y
+        diffusivities = []
+        derivatives = []
+        w1, w2 = weights
+        for carrier, (mu_low_1, mu_low_2) in (('n', electron_mobility), ('p', hole_mobility)):
+            mu1 = self.physics_engine.get_field_dependent_mobility(mu_low_1, field, carrier, linearize=linearize)
+            mu2 = self.physics_engine.get_field_dependent_mobility(mu_low_2, field, carrier, linearize=linearize)
+            derivative = None
+            if linearize:
+                mu1, dmu1 = mu1
+                mu2, dmu2 = mu2
+                derivative = thermal_voltage * (w1 * dmu1 + w2 * dmu2) * dfield_ddrop
+            diffusivities.append((w1 * mu1 + w2 * mu2) * thermal_voltage)
+            derivatives.append(derivative)
+        return diffusivities, derivatives
