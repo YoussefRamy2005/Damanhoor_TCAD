@@ -8,7 +8,10 @@ import numpy as np
 from Compare_iv_curves import read_iv_curve
 from DC_Suite.DC_Sweep import DCSweep
 from Examples.MOSCAP import build_moscap_mesh
+from Examples.MOSFET import run_double_gate
+from Examples.Mosfet_test import run_mosfet_output
 from Meshing_FVM.Device_Mesher import DeviceMesher
+from Meshing_FVM.Poisson_Solver import PoissonSolver
 from Physics.models_config import PhysicsConfig
 from Physics.physical_models.doping import gaussian_concentration
 from Physics.physics_engine import PhysicsEngine
@@ -19,6 +22,45 @@ from Tests.mesh_fixtures import build_irregular_pn_mesh
 
 
 class AuditRegressionTests(unittest.TestCase):
+    def test_prescribed_volume_charge_and_signed_boundary_reactions(self):
+        mesh = DeviceMesher()
+        mesh.add_x_region(0, 1, 0.1)
+        mesh.add_y_region(0, 0.2, 0.1)
+        mesh.add_device_region("DIELECTRIC", "SIO2", 0, 1, 0, 0.2)
+        mesh.build_mesh()
+        x = np.array([node["x"] for node in mesh.nodes])
+        prescribed = {i: 0.1 + xi for i, xi in enumerate(x) if xi in (0, 1)}
+        epsilon = mesh.elements[0]["epsilon"] * 0.01
+        rho = 2 * epsilon / (1e-4 ** 2)
+        result = PoissonSolver(mesh).solve(prescribed, rho)
+        np.testing.assert_allclose(result.potential_v, 0.1 + x + x*(1-x), atol=2e-14, rtol=0)
+        reaction = sum(result.residual_c_cm[result.dirichlet_nodes])
+        self.assertAlmostEqual(-reaction / (rho * 0.2e-8), 1.0, places=12)
+
+    def test_import_rejects_noninteger_connectivity_and_contact_ids(self):
+        mesh = DeviceMesher()
+        mesh.add_device_region("BODY", "SILICON", region_id=1)
+        mesh.add_contact("BASE")
+        points = [(0, 0), (1, 0), (0.5, 1)]
+        for triangle, tag, edge in [((0.0, 1, 2), 1, (0, 1)), ((0, 1, 2), 1.0, (0, 1)),
+                                    ((0, 1, 2), 1, (0, 1.0))]:
+            with self.assertRaises(ValueError):
+                mesh.load_triangular_mesh(points, [triangle], [tag], {"BASE": [edge]})
+
+    def test_implant_sampling_tolerance_keeps_the_requested_grid_lines(self):
+        mesh = DeviceMesher()
+        mesh.add_x_region(0, 1, 0.1)
+        mesh.add_y_region(0, 0.1, 0.1)
+        mesh.add_device_region("BODY", "SILICON", 0, 1, 0, 0.1)
+        mesh.add_doping_region("N", 1e16, 0, 0.5, 0, 0.1, tolerance=0.08)
+        mesh.build_mesh()
+        for element in mesh.elements:
+            x = np.mean([mesh.nodes[i]["x"] for i in element["nodes"]])
+            self.assertEqual(element["donor_concentration"], 1e16 if x <= 0.58 else 0)
+        self.assertIn(0.5, mesh.x_lines)
+        self.assertNotIn(0.58, mesh.x_lines)
+        self.assertEqual(mesh.x_lines[0], 0)
+
     def test_temperature_models_and_offset_implant_through_sweep(self):
         mesh = DeviceMesher()
         mesh.add_x_region(0, 1, 0.2)
@@ -103,6 +145,46 @@ class AuditRegressionTests(unittest.TestCase):
             samples.append(solver.impact.evaluate(trial, *coefficients)[0])
         difference = (samples[0] - samples[1]) / 2e-6
         self.assertLess(np.linalg.norm(difference - analytic) / np.linalg.norm(analytic), 2e-8)
+
+    def test_impact_equilibrium_in_a_thin_oxide_device(self):
+        _, _, points = run_mosfet_output(0.5, 0, 2, 0, mesh_scale=4, impact_ionization=True, output_dir=None)
+        last = points[-1]
+        self.assertTrue(last["state_data"].physics_config.linear_impact_ionization)
+        self.assertLessEqual(last["hole_residual"], 1e-9)
+        self.assertEqual(max(abs(value) for value in last["terminal_currents"].values()), 0)
+
+    def test_double_gate_ramps_hold_the_other_electrodes(self):
+        _, stages = run_double_gate(mesh_scale=4, drain_voltage=0.01, gate_start=-0.02, gate_stop=0.04,
+                                    drain_steps=1, setup_steps=1, gate_steps=1, output_dir=None)
+        targets = [(0, 0), (-0.02, 0), (-0.02, -0.02), (0.04, -0.02), (0.04, 0.04)]
+        for points, (top, bottom) in zip(stages, targets):
+            last = points[-1]
+            self.assertEqual(last["state_data"].applied_voltages,
+                             {"SOURCE": 0, "DRAIN": 0.01, "GATE_TOP": top, "GATE_BOT": bottom})
+            self.assertEqual(last["terminal_currents"]["GATE_TOP"], 0.0)
+            self.assertEqual(last["terminal_currents"]["GATE_BOT"], 0.0)
+
+    def test_biased_impact_generation_in_both_solvers(self):
+        mesh = DeviceMesher()
+        mesh.add_x_region(0, 0.02, 0.004)
+        mesh.add_y_region(0, 0.01, 0.005)
+        mesh.add_device_region("BODY", "SILICON", 0, 0.02, 0, 0.01)
+        mesh.add_doping_region("N", 1e16)
+        mesh.add_contact("LEFT", "LEFT", 0, 0.01)
+        mesh.add_contact("RIGHT", "RIGHT", 0, 0.01)
+        mesh.build_mesh()
+        physics = PhysicsEngine(PhysicsConfig(linear_impact_ionization=True, field_dependent_mobility=True))
+
+        states = []
+        for method in ("GUMMEL", "NEWTON"):
+            sweep = DCSweep(mesh, physics, method)
+            points = sweep.run_sweep("LEFT", 0, 0.5, 10)
+            last = points[-1]
+            self.assertEqual(last["voltage"], 0.5)
+            self.assertLess(abs(sum(last["terminal_currents"].values())), 1e-12)
+            self.assertGreater(last["state_data"].p.max(), 1e13)
+            states.append(last["state_data"])
+        np.testing.assert_allclose(states[0].p, states[1].p, rtol=1e-8)
 
     def test_schottky_overrides_archive_and_blocking_contact(self):
         mesh = DeviceMesher()

@@ -9,6 +9,7 @@ if __package__ in (None, ""):
 
 from Physics.constants import TERMINAL_CURRENT_UNITS, current_depth_factor
 from Plot.cuts import MOSFET_CUTLINES
+from Plot import save_data
 from Plot.save_data import save_latest_run
 from Solver_FVM.Solver_Log import ConsoleLogFile
 
@@ -29,7 +30,7 @@ def main(argv=None):
     parser.add_argument("--drain-steps", type=int, help="Number of steps in the MOSFET drain sweep.")
     parser.add_argument("--channel-length", type=float, help="MOSFET gate length in micrometres.")
     parser.add_argument("--bulk-voltage", type=float, help="MOSFET substrate bias held during measurement.")
-    parser.add_argument("--impact-ionization", action="store_true", help="Enable impact generation in pn-reference.")
+    parser.add_argument("--impact-ionization", action="store_true", help="Enable impact generation in pn-reference or either MOSFET sweep.")
     parser.add_argument("--mesh-scale", type=float, default=1.0, help="Scale the example mesh spacing.")
     parser.add_argument("--current-units", choices=TERMINAL_CURRENT_UNITS, default="A/um",
                         help="Units for the console totals and I–V plots (default A/um).")
@@ -45,8 +46,8 @@ def main(argv=None):
     parser.set_defaults(verbose=True)
     args = parser.parse_args(argv)
 
-    if args.impact_ionization and args.device != "pn-reference":
-        parser.error("--impact-ionization applies to pn-reference.")
+    if args.impact_ionization and args.device not in ("pn-reference", "mosfet", "mosfet-output"):
+        parser.error("--impact-ionization applies to pn-reference, mosfet and mosfet-output.")
     if not args.device.startswith("mosfet") and (args.channel_length is not None or args.bulk_voltage is not None):
         parser.error("--channel-length and --bulk-voltage require a MOSFET example.")
 
@@ -115,11 +116,16 @@ def run_example(args):
         _print_sweep_plan("Setup", setup_contact, setup_voltage, settings[f"{setup_terminal}_steps"])
         _print_sweep_plan("Measurement", swept_contact, stop_voltage, settings[f"{swept_terminal}_steps"])
 
+        if args.impact_ionization:
+            settings["impact_ionization"] = True
         if args.channel_length is not None:
             settings["channel_length"] = args.channel_length
         if args.bulk_voltage is not None:
             settings["bulk_voltage"] = args.bulk_voltage
-        mesher, setup_points, results = runner(**settings, mesh_scale=args.mesh_scale, verbose=args.verbose)
+        # Keep the CSVs beside this run's archive when the caller selects an output directory.
+        output_dir = args.output_dir if args.output_dir is not None else save_data.LATEST_RUN.parent
+        mesher, setup_points, results = runner(**settings, mesh_scale=args.mesh_scale, verbose=args.verbose,
+                                               output_dir=output_dir)
         current_contact = "DRAIN"
 
     else:

@@ -61,7 +61,7 @@ class DeviceState:
         self.total_impurity[active] = total_impurity_integral[active] / self.semiconductor_area[active]
 
         # Reserve the local band-edge shift that the selected physics model will supply.
-        self.bandgap_shift = np.zeros(self.num_nodes)  # V, half of the bandgap reduction
+        self.bandgap_shift = np.zeros(self.num_nodes)  # Unit --> volts, half of the bandgap reduction
 
         # Surface pair loss is a line source in this 2D cross-section. Divide
         # each exposed silicon edge between the two endpoint control volumes.

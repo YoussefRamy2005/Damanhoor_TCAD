@@ -1,7 +1,7 @@
 import numpy as np
 
 from Solver_FVM.Engines.Gummel.Continuity_Engine import ContinuityEngine
-from Solver_FVM.Mathematical_functions.Bernoulli import Bernoulli, dBernoulli, scharfetter_gummel_balance
+from Solver_FVM.Mathematical_functions.Bernoulli import Bernoulli, scharfetter_gummel_balance, sg_voltage_slope
 
 
 class ContinuityNewton:
@@ -54,16 +54,10 @@ class ContinuityNewton:
         if not linearize:
             return residual, row_scale, None, None
 
-        # Differentiate w.r.t. the directed drop phi_2 - phi_1 at fixed n and p.
-        # The two Bernoulli derivative terms have the same sign because the
-        # second term has both a leading minus and the opposite argument.
-        flow_slope = edge_coefficients * self.carrier_sign / self.thermal_voltage * (
-            density[node_1] * dBernoulli(argument) + density[node_2] * dBernoulli(-argument)
-        )
-
-        # Field-dependent mobility also changes the coefficient of the edge flux.
-        if slopes is not None:
-            flow_slope += slopes[active] * balance
+        # Differentiate the directed voltage drop with both densities held fixed.
+        coefficient_slope = None if slopes is None else slopes[active]
+        flow_slope = sg_voltage_slope(argument, density[node_1], density[node_2], edge_coefficients,
+                                      self.carrier_sign / self.thermal_voltage, balance, coefficient_slope)
 
         # A change at node 1 reduces the drop, while a change at node 2 increases it.
         potential_matrix = ContinuityEngine._assemble_edge_matrix(

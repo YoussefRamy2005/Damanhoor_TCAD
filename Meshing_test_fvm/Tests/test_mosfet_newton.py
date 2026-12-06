@@ -137,7 +137,8 @@ class CoupledNewtonTests(unittest.TestCase):
 class MOSFETRegressionTests(unittest.TestCase):
 
     def test_drain_to_gate_sweep_preserves_bias_and_conserves_current(self):
-        mesh, drain, gate = run_mosfet(drain_voltage=0.05, gate_voltage=0.8, drain_steps=2, gate_steps=8, mesh_scale=4)
+        mesh, drain, gate = run_mosfet(drain_voltage=0.05, gate_voltage=0.8, drain_steps=2, gate_steps=8,
+                                       mesh_scale=4, solving_method="GUMMEL_NEWTON", output_dir=None)
 
         # The gate sweep starts at the exact final state of the drain ramp.
         final_drain = drain[-1]["state_data"]

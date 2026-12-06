@@ -55,20 +55,23 @@ class GridManager:
             # the first interval so the graded grid reaches the endpoint exactly
             width = abs(end - start)
 
-            # Uniform spacing uses enough intervals to cover the segment and keeps both endpoints
-            # exact.
+            intervals = width / h1
+            if ratio != 1:
+                change = (ratio - 1) * intervals
+                if change <= -1:
+                    raise ValueError("The decreasing spacing cannot reach the end of this grid region.")
+                log_ratio = math.log(ratio)
+                intervals = math.log1p(change) / log_ratio
+
+            # A roundoff excess at an integer must not insert an extra mesh line.
+            nearest = round(intervals)
+            if abs(intervals - nearest) <= 4 * math.ulp(intervals):
+                intervals = nearest
+            count = max(1, math.ceil(intervals))
+
             if ratio == 1:
-                count = math.ceil(width / h1)
                 return [start + (end - start) * i / count for i in range(count)] + [end]
 
-            # Use the geometric spacing formula when the ratio differs from one.
-            change = (ratio - 1) * width / h1
-
-            if change <= -1:
-                raise ValueError("The decreasing spacing cannot reach the end of this grid region.")
-
-            log_ratio = math.log(ratio)
-            count = max(1, math.ceil(math.log1p(change) / log_ratio))
             scale = (end - start) / math.expm1(count * log_ratio)
             return [start + scale * math.expm1(i * log_ratio) for i in range(count)] + [end]
 
@@ -132,74 +135,74 @@ class GridManager:
             self._merge_lines(self.x_lines, (region["x_min"], region["x_max"]))
             self._merge_lines(self.y_lines, (region["y_min"], region["y_max"]))
 
-    def fit_contacts_to_mesh(self):
-        """Fits the defined contacts to the existing mesh using inward snapping"""
+    # def fit_contacts_to_mesh(self):
+    #     """Fits the defined contacts to the existing mesh using inward snapping"""
 
-        # Loop through each defined contact
-        for contact in self.contacts:
+    #     # Loop through each defined contact
+    #     for contact in self.contacts:
 
-            # Use X lines for top and bottom contacts
-            if contact.get("location") in ("TOP", "BOTTOM"):
-                mesh_lines = self.x_lines
+    #         # Use X lines for top and bottom contacts
+    #         if contact.get("location") in ("TOP", "BOTTOM"):
+    #             mesh_lines = self.x_lines
 
-            # Use Y lines for left and right contacts
-            elif contact.get("location") in ("LEFT", "RIGHT"):
-                mesh_lines = self.y_lines
+    #         # Use Y lines for left and right contacts
+    #         elif contact.get("location") in ("LEFT", "RIGHT"):
+    #             mesh_lines = self.y_lines
 
-            else:
-                print(
-                    f"Warning: Contact '{contact['name']}' has an invalid location."
-                )
-                continue
+    #         else:
+    #             print(
+    #                 f"Warning: Contact '{contact['name']}' has an invalid location."
+    #             )
+    #             continue
 
-            # Store the originally defined contact positions
-            requested_min = contact["min_pos"]
-            requested_max = contact["max_pos"]
+    #         # Store the originally defined contact positions
+    #         requested_min = contact["min_pos"]
+    #         requested_max = contact["max_pos"]
 
-            # Find the mesh lines that lie inside the defined contact
-            valid_lines = []
+    #         # Find the mesh lines that lie inside the defined contact
+    #         valid_lines = []
 
-            for line in mesh_lines:
+    #         for line in mesh_lines:
 
-                if (
-                    (line > requested_min or math.isclose(line, requested_min, abs_tol=1e-12))
-                    and
-                    (line < requested_max or math.isclose(line, requested_max, abs_tol=1e-12))
-                ):
-                    valid_lines.append(line)
+    #             if (
+    #                 (line > requested_min or math.isclose(line, requested_min, abs_tol=1e-12))
+    #                 and
+    #                 (line < requested_max or math.isclose(line, requested_max, abs_tol=1e-12))
+    #             ):
+    #                 valid_lines.append(line)
 
-            # At least two mesh lines are needed to create a contact edge
-            if len(valid_lines) < 2:
+    #         # At least two mesh lines are needed to create a contact edge
+    #         if len(valid_lines) < 2:
 
-                contact["mesh_min_pos"] = None
-                contact["mesh_max_pos"] = None
+    #             contact["mesh_min_pos"] = None
+    #             contact["mesh_max_pos"] = None
 
-                print(
-                    f"Warning: Contact '{contact['name']}' does not contain enough "
-                    f"mesh points to form a contact."
-                )
+    #             print(
+    #                 f"Warning: Contact '{contact['name']}' does not contain enough "
+    #                 f"mesh points to form a contact."
+    #             )
 
-                continue
+    #             continue
 
-            # Snap the contact inward to the first and last valid mesh lines
-            mesh_min_pos = valid_lines[0]
-            mesh_max_pos = valid_lines[-1]
+    #         # Snap the contact inward to the first and last valid mesh lines
+    #         mesh_min_pos = valid_lines[0]
+    #         mesh_max_pos = valid_lines[-1]
 
-            # Store the actual contact positions used by the mesh
-            contact["mesh_min_pos"] = mesh_min_pos
-            contact["mesh_max_pos"] = mesh_max_pos
+    #         # Store the actual contact positions used by the mesh
+    #         contact["mesh_min_pos"] = mesh_min_pos
+    #         contact["mesh_max_pos"] = mesh_max_pos
 
-            # Give a warning if the contact was shortened
-            if (
-                not math.isclose(mesh_min_pos, requested_min, abs_tol=1e-12)
-                or not math.isclose(mesh_max_pos, requested_max, abs_tol=1e-12)
-            ):
+    #         # Give a warning if the contact was shortened
+    #         if (
+    #             not math.isclose(mesh_min_pos, requested_min, abs_tol=1e-12)
+    #             or not math.isclose(mesh_max_pos, requested_max, abs_tol=1e-12)
+    #         ):
 
-                print(
-                    f"Warning: Contact '{contact['name']}' was shortened to fit the mesh. "
-                    f"Requested: [{requested_min}, {requested_max}], "
-                    f"Used: [{mesh_min_pos}, {mesh_max_pos}]"
-                )
+    #             print(
+    #                 f"Warning: Contact '{contact['name']}' was shortened to fit the mesh. "
+    #                 f"Requested: [{requested_min}, {requested_max}], "
+    #                 f"Used: [{mesh_min_pos}, {mesh_max_pos}]"
+    #             )
 
     def enforce_doping_boundaries(self):
         """Put grid lines on abrupt implant boundaries and Gaussian peak windows."""
@@ -210,8 +213,11 @@ class GridManager:
             if doping_region["x_min"] is None:
                 continue  # A tagged profile follows its material region.
 
-            self._merge_lines(self.x_lines, (doping_region["x_min"], doping_region["x_max"]))
-            self._merge_lines(self.y_lines, (doping_region["y_min"], doping_region["y_max"]))
+            bounds = doping_region.get("grid_bounds")
+            if bounds is None:
+                bounds = (doping_region["x_min"], doping_region["x_max"], doping_region["y_min"], doping_region["y_max"])
+            self._merge_lines(self.x_lines, bounds[:2])
+            self._merge_lines(self.y_lines, bounds[2:])
 
             if "junc" in doping_region:
                 lines = self.y_lines if doping_region["direction"] == "Y" else self.x_lines

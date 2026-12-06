@@ -41,7 +41,7 @@ class DeviceManager:
 
     def add_doping_region(self, doping_type, concentration, x_min=None, x_max=None, y_min=None, y_max=None,
                           *, region_id=None, profile="UNIFORM", char=None, junc=None, ratio_lat=0.7,
-                          bulk_conc=None, direction="Y", lat_char=None):
+                          bulk_conc=None, direction="Y", lat_char=None, tolerance=0.0):
         """Define uniform doping or a Gaussian implant, with concentrations in cm^-3."""
 
         # A region tag describes a whole material region or limits a Gaussian implant.
@@ -63,12 +63,14 @@ class DeviceManager:
 
         # Coordinate decks may omit the lateral bounds and use a surface peak.
         if region_id is None and self.x_lines and self.y_lines:
-            x_min = self.x_lines[0] if x_min is None else x_min
-            y_min = self.y_lines[0] if y_min is None else y_min
+            if x_min is None:
+                x_min = 0.0 if direction == "X" else self.x_lines[0]
+            if y_min is None:
+                y_min = 0.0 if direction == "Y" else self.y_lines[0]
             if x_max is None:
-                x_max = x_min if profile == "GAUSSIAN" and direction == "X" else self.x_lines[-1]
+                x_max = 0.0 if profile == "GAUSSIAN" and direction == "X" else self.x_lines[-1]
             if y_max is None:
-                y_max = y_min if profile == "GAUSSIAN" and direction == "Y" else self.y_lines[-1]
+                y_max = 0.0 if profile == "GAUSSIAN" and direction == "Y" else self.y_lines[-1]
 
         bounds = (x_min, x_max, y_min, y_max)
 
@@ -129,6 +131,16 @@ class DeviceManager:
                 plateau=plateau, lat_char=lat_char
             )
 
+        # Expand the sampling window after calculating the decay lengths, as in the FDM deck.
+        # Mesh lines still follow the requested implant geometry.
+        if not math.isfinite(tolerance) or tolerance < 0:
+            raise ValueError("The doping tolerance must be finite and nonnegative in µm.")
+        if tolerance:
+            if x_min is None:
+                raise ValueError("A sampling tolerance requires a coordinate doping window.")
+            doping.update(grid_bounds=bounds, x_min=x_min - tolerance, x_max=x_max + tolerance,
+                          y_min=y_min - tolerance, y_max=y_max + tolerance)
+
         self.doping_regions.append(doping)
 
     def _opposite_doping_at(self, x, y, implant_type, region_id):
@@ -176,7 +188,7 @@ class DeviceManager:
         if contact_type not in ("OHMIC", "SCHOTTKY", "GATE"):
             raise ValueError("contact_type must be 'OHMIC', 'SCHOTTKY', or 'GATE'.")
 
-        # A Schottky terminal needs a metal work function. A potential offset belongs to the gate model.
+        # An explicit Schottky barrier takes precedence over the barrier inferred from the metal.
         if work_function is not None and not math.isfinite(work_function):
             raise ValueError("The metal work function must be finite.")
         if barrier_height is not None and (contact_type != "SCHOTTKY" or not math.isfinite(barrier_height)):

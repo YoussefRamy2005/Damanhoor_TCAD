@@ -5,7 +5,7 @@ from Physics.constants import UM_TO_CM
 from Physics.materials import silicon
 from Solver_FVM.Current_Density_Engine import DualFaceReconstruction
 from Solver_FVM.Engines.Gummel.Continuity_Engine import ContinuityEngine
-from Solver_FVM.Mathematical_functions.Bernoulli import Bernoulli, dBernoulli, scharfetter_gummel_balance
+from Solver_FVM.Mathematical_functions.Bernoulli import Bernoulli, scharfetter_gummel_balance, sg_voltage_slope
 
 
 class ImpactIonization:
@@ -46,13 +46,18 @@ class ImpactIonization:
             balance = scharfetter_gummel_balance(argument, density[left], density[right], forward, reverse)
             flow = coefficient * balance
 
+            # At equilibrium the two directed flows cancel. Bound the uncertainty from
+            # exponentiating log densities and subtracting those nearly equal terms.
+            log_density = np.log(np.maximum(density, np.finfo(float).tiny))
+            log_scale = 4 + abs(argument) + np.maximum(abs(log_density[left]), abs(log_density[right]))
+            directed_sum = coefficient * (density[left] * forward + density[right] * reverse)
+            face_roundoff = np.finfo(float).eps * log_scale * directed_sum
+
             if linearize:
                 # Differentiate the SG face flow before reconstructing its Cartesian components.
-                flow_slope = coefficient * sign / self.thermal_voltage * (
-                    density[left] * dBernoulli(argument) + density[right] * dBernoulli(-argument)
-                )
-                if slopes is not None:
-                    flow_slope += slopes[active] * balance
+                coefficient_slope = None if slopes is None else slopes[active]
+                flow_slope = sg_voltage_slope(argument, density[left], density[right], coefficient,
+                                              sign / self.thermal_voltage, balance, coefficient_slope)
                 flow_phi = diags(flow_slope) @ self.drop[active]
                 rows = np.arange(len(left))
                 flow_density = csr_matrix((np.r_[coefficient * forward, -coefficient * reverse],
@@ -62,6 +67,8 @@ class ImpactIonization:
             for projection, field, gradient in zip((self.fit.x, self.fit.y), fields, self.field_components):
                 fit = projection[:, active]
                 flux = fit @ flow
+                # An unresolved majority-carrier flux must not generate minority carriers.
+                flux[abs(flux) <= abs(fit) @ face_roundoff] = 0.0
                 prefactor, critical_field = parameters
                 # exp(-B/|E|) and its slope both vanish in the zero-field limit.
                 ratio = np.divide(critical_field, abs(field), out=np.full_like(field, np.inf), where=field != 0)

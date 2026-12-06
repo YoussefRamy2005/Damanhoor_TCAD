@@ -86,3 +86,14 @@ def scharfetter_gummel_balance(argument, first, second, forward, reverse):
         difference[negative] - second[negative] * np.expm1(argument[negative])
     )
     return balance
+
+
+def sg_voltage_slope(argument, density_i, density_j, coefficient, argument_slope, balance, coefficient_slope=None):
+    """Differentiate the integrated SG particle flow with respect to phi_j - phi_i."""
+    # Differentiating the reverse term changes both its sign and its argument's sign.
+    slope = coefficient * argument_slope * (
+        density_i * dBernoulli(argument) + density_j * dBernoulli(-argument)
+    )
+    if coefficient_slope is not None:
+        slope += coefficient_slope * balance
+    return slope

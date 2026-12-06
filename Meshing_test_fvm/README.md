@@ -1,5 +1,7 @@
 # Triangular finite-volume device simulator
 
+The numerical definitions, verified fixes, cross-simulator comparisons and test commands are in the [simulator audit](SIMULATOR_AUDIT.md).
+
 Use Python 3.10 or newer with NumPy, SciPy and Matplotlib 3.7 or newer. The optional adaptive mesher uses the `triangle` package. Run these commands from this directory.
 
 ```powershell
@@ -28,7 +30,13 @@ The MOSFET uses the team's default geometry, uniform implants and graded coordin
 python Examples/MOSFET.py --mesh-scale 4 --drain-voltage 0.05 --drain-steps 2 --stop-voltage 0.8 --steps 8 --no-show
 ```
 
-The coarser, low-bias command is for a quick regression. The default mesh has 6,831 nodes and 13,328 triangles. Use `--setup-voltage` and `--setup-steps` for the first ramp, and `--stop-voltage` and `--steps` for the measurement sweep. `--drain-voltage` and `--drain-steps` control the drain in either MOSFET example. The step count divides the voltage span into intervals. A sweep from 0 V to 0 V has one bias point.
+The coarser, low-bias command is for a quick regression. The default mesh has 6,831 nodes and 13,328 triangles. Use `--setup-voltage` and `--setup-steps` for the first ramp, and `--stop-voltage` and `--steps` for the measurement sweep. `--drain-voltage` and `--drain-steps` control the drain in either MOSFET example. Both MOSFET launchers accept `--channel-length` in µm and `--bulk-voltage` in V. The step count divides the voltage span into intervals. A sweep from 0 V to 0 V has one bias point.
+
+The double-gate example keeps its two gate voltages independent. It ramps the drain, brings each gate to its starting voltage, then measures each gate in turn. The replay archive records the final bottom-gate sweep.
+
+```powershell
+python Examples/MOSFET.py --double-gate --mesh-scale 4 --drain-voltage 0.01 --gate-start -0.02 --gate-stop 0.04 --drain-steps 2 --setup-steps 2 --gate-steps 2 --output-dir output/double_gate
+```
 
 ## Plots and saved runs
 
@@ -43,7 +51,7 @@ python Plot/main_plot.py output/mosfet/mosfet_gate_states.npz --bias-index -1 --
 python Compare_iv_curves.py output/mosfet/mosfet_iv.csv team_transfer.csv --contact DRAIN --sweep-contact GATE --log
 ```
 
-Passing an archive path uses its saved cutlines. The command-line flags override the selected cuts for that run. Historical archives made with impact ionization can display the saved fields and terminal curves. Reconstructing their band and current-density plots requires a supported physics configuration. The comparison script reads the detailed FVM CSV, labeled two-column exports, the team's two-column CSV, and TonyPlot files with electrode triplets. Choose `--sweep-contact GATE` to use gate voltage in a detailed FVM or TonyPlot file. For a two-column file, the same option checks the labeled voltage axis. Use `--electrode-order` if the raw file lists terminals in a different order. The reference unit defaults to A/µm for files without a unit label.
+Passing an archive path uses its saved cutlines. The command-line flags override the selected cuts for that run. Historical archives made with impact ionization can display the saved fields and terminal curves. Reconstructing their band and current-density plots requires a supported physics configuration. The comparison script reads the detailed FVM CSV, labeled two-column exports, the team's two-column CSV, and TonyPlot files with electrode triplets. Choose `--sweep-contact GATE` to use gate voltage in a detailed FVM or TonyPlot file. For a two-column file, the same option checks the labeled voltage axis. Use `--electrode-order` if the raw file lists terminals in a different order. The reference unit defaults to A/µm for files without a unit label. For the current Damanhoor extractor, use `--reference-units A --reference-depth-um 14`. Combined FDM tables accept fixed-column filters such as `--select "Gate Voltage=2"` and `--select "Channel Length=0.7"`.
 
 ## Input and numerical conventions
 
@@ -69,9 +77,9 @@ The mesh must be conforming, with explicit region tags on triangles and fitted e
 
 The current two-point scheme requires valid circumcentric volumes and nonnegative assembled transmissibilities. Negative individual dual contributions from obtuse triangles can cancel across an edge. A remaining negative transmissibility calls for improving the local triangulation.
 
-The solver uses centimetre units after geometry conversion. Poisson includes the permittivity of every material around an edge. Mobile charge, carrier transport and bulk recombination use the semiconductor portion. Ideal ohmic silicon contacts fix potential and both carrier densities. An ideal dielectric gate fixes electrostatic potential at applied voltage plus its optional `potential_offset` and carries zero DC carrier current. A Schottky contact on silicon uses a work-function barrier in Poisson and a thermionic carrier flux through the tagged contact edge lengths. Specify the metal work function in eV. The contact definitions accept tagged edges, two segment endpoints, four axis-aligned bounds, or an outer grid side. [COMSOL metal contact model](https://doc.comsol.com/6.3/doc/com.comsol.help.semicond/semicond_ug_semiconductor.6.63.html)
+The solver uses centimetre units after geometry conversion. Poisson includes the permittivity of every material around an edge. Mobile charge, carrier transport and bulk recombination use the semiconductor portion. Ideal ohmic silicon contacts fix potential and both carrier densities. An ideal dielectric gate fixes electrostatic potential at applied voltage plus its optional `potential_offset` and carries zero DC carrier current. A Schottky contact on silicon uses a work-function barrier in Poisson and a thermionic carrier flux through the tagged contact edge lengths. Specify a metal work function or an explicit local `barrier_height` in eV. With neither, silicon Schottky contacts use 0.7 eV. Optional `v_surf_n` and `v_surf_p` set the thermionic exchange velocities in cm/s. A dielectric gate accepts either a work function or its voltage offset. The contact definitions accept tagged edges, two segment endpoints, four axis-aligned bounds, or an outer grid side. [COMSOL metal contact model](https://doc.comsol.com/6.3/doc/com.comsol.help.semicond/semicond_ug_semiconductor.6.63.html)
 
-`PhysicsConfig` supports a simulation temperature, Varshni or Pässler bandgap, temperature-dependent density of states, Klaassen or Slotboom bandgap narrowing, fixed diffusivity overrides, Arora mobility and field-dependent velocity saturation. The recombination flags cover SRH with constant or impurity-dependent lifetimes, direct recombination, Auger, and surface SRH with electron and hole exchange velocities. Bulk terms multiply semiconductor control-volume area. Surface SRH multiplies exposed or dielectric-adjacent silicon edge length. Narrowing uses total impurity and shifts the two band edges symmetrically in equilibrium, transport, contacts and the energy-band plot. The carrier equations currently use Boltzmann silicon. Impact ionization is outside this version. [Silvaco ATLAS User's Manual](https://ridl.cfd.rit.edu/products/manuals/Silvaco/atlas_users.pdf)
+`PhysicsConfig` supports a simulation temperature, Varshni or Pässler bandgap, temperature-dependent density of states, Klaassen or Slotboom bandgap narrowing, fixed diffusivity overrides, Arora mobility and field-dependent velocity saturation. The recombination flags cover SRH with constant or impurity-dependent lifetimes, direct recombination, Auger, and surface SRH with electron and hole exchange velocities. Bulk terms multiply semiconductor control-volume area. Surface SRH multiplies exposed or dielectric-adjacent silicon edge length. Narrowing uses total impurity and shifts the two band edges symmetrically in equilibrium, transport, contacts and the energy-band plot. The carrier equations currently use Boltzmann silicon. Enable `linear_impact_ionization` for the reference Cartesian Chynoweth pair source. The PN reference and both MOSFET launchers also accept `--impact-ionization`. [Silvaco ATLAS User's Manual](https://ridl.cfd.rit.edu/products/manuals/Silvaco/atlas_users.pdf)
 
 `DCSweep` supports Gummel, coupled Newton and `GUMMEL_NEWTON`. The hybrid takes up to four Gummel predictor iterations and passes the trial state to Newton. Newton offers `LINEAR`, `LOGARITHMIC`, `QUASI_FERMI` and `SLOTBOOM` variables. Both solvers use the same integrated Scharfetter–Gummel fluxes and recombination models. When all carrier reservoirs share a voltage, the carrier quasi-Fermi levels are constant and Poisson can determine the biased electrostatic solution directly. This covers an insulated gate sweep through inversion. The DC workflow also supports cutbacks, first- and second-order guesses, continuation from a previous converged bias, and curve families through `MultiSweep`.
 
@@ -106,9 +114,9 @@ The 61-point transfer sweep was checked at a 0.4 V drain bias against a fresh ru
 
 At 4 V the current differs by 0.064% from the team run and 0.049% from ATLAS. At the common gate voltages from 0.4 V upward, the largest differences are 1.68% against the team run and 0.81% against ATLAS. The final silicon potential differs from the team field by 3.22 mV RMS.
 
-The team's Gummel loop can break before assigning its converged `phi`, `n` and `p` arrays. Moving that assignment before the break in a temporary verification copy changes the 0.2 V result to 1.3890e-12 A/µm and removes the low-voltage current plateau. The FVM solver commits the converged state when its residual checks pass.
+In the historical comparison above, the team's Gummel loop could break before assigning its converged `phi`, `n` and `p` arrays. Moving that assignment before the break in a temporary verification copy changes the 0.2 V result to 1.3890e-12 A/µm and removes the low-voltage current plateau. The FVM solver commits the converged state when its residual checks pass.
 
-The team comparison script always reads drain voltage from TonyPlot rows. For a gate sweep this can put the correct drain current against a constant drain voltage. The FVM comparator selects the voltage and current electrodes independently. The team plot replay also looks for a current-density key absent from its saver. The FVM archive contains the fields and model settings needed to reconstruct those figures.
+The historical team comparison used drain voltage from TonyPlot rows. For a gate sweep this can put the correct drain current against a constant drain voltage. The FVM comparator selects the voltage and current electrodes independently. The current team plot replay computes current density from the final state when the archive omits it. The FVM archive contains the fields and model settings needed to reconstruct those figures.
 
 ## MOSFET and Newton migration
 
