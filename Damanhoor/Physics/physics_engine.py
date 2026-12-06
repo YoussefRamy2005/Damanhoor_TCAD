@@ -70,7 +70,7 @@ class PhysicsEngine:
         consistent with the current temperature-dependent Eg, Nc, Nv.
         """
         VT = constants.SimState.VT
-        return silicon.affinity + 0.5 * self.Eg + 0.5 * VT * np.log(self.Nc / self.Nv)
+        return silicon.affinity + (0.5 * self.Eg) + (0.5 * VT * np.log(self.Nc / self.Nv))
 
     def get_schottky_surface_velocities(self):
         """
