@@ -70,7 +70,7 @@ class HoleNewton:
 
 
 
-    def compute_equation(self, state, diffusivity_slopes=None):
+    def compute_equation(self, state):
         N = state.N_unk
         VT = constants.SimState.VT
 
@@ -93,18 +93,16 @@ class HoleNewton:
 
         # 3. Base Transport Derivatives w.r.t Holes (Linear 'p')
         # Notice the Bernoulli arguments are inverted compared to ElectronNewton
-        B_x, B_neg_x = B(dpsi_p_x), B(-dpsi_p_x)
-        B_y, B_neg_y = B(dpsi_p_y), B(-dpsi_p_y)
         dFp_dp_main = np.zeros(N)
-        dFp_dp_main[:-1]        += alpha_x_r * B_x
-        dFp_dp_main[1:]         += alpha_x_l * B_neg_x
-        dFp_dp_main[:-state.Nx] += alpha_y_t * B_y
-        dFp_dp_main[state.Nx:]  += alpha_y_b * B_neg_y
+        dFp_dp_main[:-1]       += alpha_x_r * B(dpsi_p_x)
+        dFp_dp_main[1:]        += alpha_x_l * B(-dpsi_p_x)
+        dFp_dp_main[:-state.Nx] += alpha_y_t * B(dpsi_p_y)
+        dFp_dp_main[state.Nx:]  += alpha_y_b * B(-dpsi_p_y)
 
-        dFp_dp_right = np.zeros(N); dFp_dp_right[:-1] = -alpha_x_r * B_neg_x
-        dFp_dp_left = np.zeros(N); dFp_dp_left[1:] = -alpha_x_l * B_x
-        dFp_dp_top = np.zeros(N); dFp_dp_top[:-state.Nx] = -alpha_y_t * B_neg_y
-        dFp_dp_bottom = np.zeros(N); dFp_dp_bottom[state.Nx:] = -alpha_y_b * B_y
+        dFp_dp_right = np.zeros(N); dFp_dp_right[:-1]       = -alpha_x_r * B(-dpsi_p_x)
+        dFp_dp_left = np.zeros(N); dFp_dp_left[1:]        = -alpha_x_l * B(dpsi_p_x)
+        dFp_dp_top = np.zeros(N); dFp_dp_top[:-state.Nx] = -alpha_y_t * B(-dpsi_p_y)
+        dFp_dp_bottom = np.zeros(N); dFp_dp_bottom[state.Nx:]  = -alpha_y_b * B(dpsi_p_y)
 
         # 4. Base Transport Derivatives w.r.t Potential ('phi')
         # The chain rule derivation for holes yields positive additions for the dB components
@@ -119,20 +117,6 @@ class HoleNewton:
 
         dFp_dpsi_bottom = np.zeros(N)
         dFp_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (dB(-dpsi_p_y) * state.p[state.Nx:] + dB(dpsi_p_y) * state.p[:-state.Nx])
-
-        if diffusivity_slopes is not None:
-            dD_x, dD_y = diffusivity_slopes
-            start, end = self.nodes_R, self.nodes_L
-            # Product rule for D times the Scharfetter-Gummel balance.
-            balance_x = B_x[start] * state.p[start] - B_neg_x[start] * state.p[end]
-            balance_y = B_y * state.p[:-state.Nx] - B_neg_y * state.p[state.Nx:]
-            flux_slope_x = self.q * dD_x[start] * balance_x / state.dx[start]
-            flux_slope_y = self.q * dD_y * balance_y / state.dy
-
-            dFp_dpsi_right[start] += flux_slope_x / state.cv_x[start]
-            dFp_dpsi_left[end] += flux_slope_x / state.cv_x[end]
-            dFp_dpsi_top[:-state.Nx] += flux_slope_y / state.cv_y[:-state.Nx]
-            dFp_dpsi_bottom[state.Nx:] += flux_slope_y / state.cv_y[state.Nx:]
 
         dFp_dpsi_main = -(dFp_dpsi_right + dFp_dpsi_left + dFp_dpsi_top + dFp_dpsi_bottom)
 

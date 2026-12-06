@@ -31,10 +31,9 @@ def calculate_node_diffusion_coefficient(mu_node):
     D = mu_node * current_VT  # D = mu * VT
     return D
 
-def calculate_field_dependent_mobility(mu_low_field, E_field, carrier_type='n', *, linearize=False):
+def calculate_field_dependent_mobility(mu_low_field, E_field, carrier_type='n'):
     """
     Calculate the field-dependent mobility using the Caughey-Thomas model.
-    When linearizing, also return the derivative with respect to |E_field|.
     """
     use_canali = False  # Set to True to use Canali's temperature-dependent beta model
     # canali tempereture in the lattice temperature and this will be used when we solve the hydrodynamic equations.
@@ -48,11 +47,6 @@ def calculate_field_dependent_mobility(mu_low_field, E_field, carrier_type='n', 
         beta = (silicon.p_beta0 * (T / 300.0) ** silicon.p_betaexp) if use_canali else silicon.beta_p
     else:
         raise ValueError("carrier_type must be 'n' or 'p'")
-    scaled_field = mu_low_field * np.abs(E_field) / v_sat
-    saturation = 1.0 + scaled_field ** beta
-    mu_high_field = mu_low_field / saturation ** (1.0 / beta)
-    if not linearize:
-        return mu_high_field
-
-    dmu_dfield = -mu_high_field * (mu_low_field / v_sat) * scaled_field ** (beta - 1.0) / saturation
-    return mu_high_field, dmu_dfield
+    abs_E_field = np.abs(E_field)
+    mu_high_field = mu_low_field / (1.0 + (mu_low_field * abs_E_field / v_sat) ** beta) ** (1.0 / beta)
+    return mu_high_field

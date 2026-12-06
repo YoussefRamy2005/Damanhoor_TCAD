@@ -81,10 +81,7 @@ class NewtonOrchestrator:
         for newton in range(1, max_iter + 1):
             
             # 2. Update Physics first using current variables
-            transport_slopes = self.state_dependent_physics.update_all_state_dependent_models(
-                phi_curr, n_curr, p_curr, linearize=True
-            )
-            electron_slopes, hole_slopes = transport_slopes if transport_slopes is not None else (None, None)
+            self.state_dependent_physics.update_all_state_dependent_models(phi_curr, n_curr, p_curr)
             
             # Sync local variables into state so the engines read the correct values
             self.state.phi = phi_curr
@@ -93,8 +90,8 @@ class NewtonOrchestrator:
 
             # 3. Ask Engines for Physics (Calculates residuals and derivatives)
             F_psi, V_psi = self.poisson_engine.compute_equation(self.state)
-            F_n, V_n = self.electron_engine.compute_equation(self.state, electron_slopes)
-            F_p, V_p = self.hole_engine.compute_equation(self.state, hole_slopes)
+            F_n, V_n = self.electron_engine.compute_equation(self.state)
+            F_p, V_p = self.hole_engine.compute_equation(self.state)
             
             # 4. Assemble the Global System
             F_sys = np.zeros(3 * N)
