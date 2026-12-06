@@ -38,7 +38,7 @@ if __name__ == "__main__":
         surface_recombination = False,
 
         # Generation Models
-        linear_impact_ionization = False,
+        linear_impact_ionization = True,
         
         # Bandgap Temperature Dependence
         Eg_universal_model_temperature_dependence = False, 
