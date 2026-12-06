@@ -58,8 +58,9 @@ $$\frac{\partial \rho}{\partial \phi} = -\frac{q}{V_T} \left( N_A e^{-\phi/V_T} 
 ## 4. Boundary & Interface Conditions
 Accurate simulation requires precise handling of boundaries:
 
-- **Dirichlet Boundary Conditions:** Applied strictly at defined metal contact nodes (e.g., Gate and Bulk). The solver forces the potential at these nodes to match the applied voltage:
-  $$\phi_{contact} = V_{applied}$$
+- **Ohmic contacts (Dirichlet):** $\psi$, $n$ and $p$ are fixed. On silicon nodes $n, p$ follow charge neutrality and $\psi = \pm V_T \ln(N/n_{ie}) + V_{applied}$; on metal-only nodes (e.g. a gate on oxide) $\psi = \Phi_i - W_m + V_{applied}$.
+- **Schottky contacts (thermionic emission):** $\psi = \Phi_i - W_m + V_{applied}$ is fixed; on silicon nodes $n, p$ remain unknowns closed by $J_n = q\,v_{sn}(n - n_{eq})$, $J_p = q\,v_{sp}(p - p_{eq})$ with $n_{eq} = n_{ie} e^{\psi_0/V_T}$ ($= N_c e^{-\phi_B/V_T}$ without BGN), so no current flows at zero bias. $v_{sn,sp} = A^{*}T^2/(qN_{c,v})$ unless `v_surf_n` / `v_surf_p` are given. Image-force barrier lowering is not modelled.
+- **Metal work function $W_m$ (same rule for every contact):** `barrier_height` wins ($W_m = \chi + \phi_B$), else `workfunction`, else a midgap metal ($W_m = \Phi_i$, $\psi = 0$). Giving both with different values raises a warning. Any number of ohmic and Schottky contacts can coexist.
 - **Interface Conditions (Oxide-Silicon):** At the boundary between two different materials, Gauss's law is applied to ensure the continuity of the electric displacement field ($D$):
   $$\epsilon_{ox} \frac{\partial \phi}{\partial y}\bigg\vert{}_{ox} = \epsilon_{Si} \frac{\partial \phi}{\partial y}\bigg\vert{}_{Si}$$
 
@@ -145,11 +146,13 @@ This section provides a detailed reference for all main classes and their access
         *   `x_min, x_max, y_min, y_max` (float): Spatial boundaries.
     *   **Returns:** `None`
 
-*   **`add_contact(name, location, start_pos, end_pos)`**
+*   **`add_contact(name, x_min, x_max, y_min, y_max, type='ohmic', workfunction=None, barrier_height=None, v_surf_n=None, v_surf_p=None)`**
     *   **Args:**
         *   `name` (str): Name of the contact (e.g., "Gate").
-        *   `location` (str): 'top', 'bottom', 'left', or 'right'.
-        *   `start_pos, end_pos` (float): Coordinates along the chosen surface.
+        *   `x_min, x_max, y_min, y_max` (float): Bounding box (um); nodes inside it belong to the contact.
+        *   `type` (str): `'ohmic'` or `'schottky'`.
+        *   `barrier_height` (float, eV) / `workfunction` (float, eV): metal work function, see Section 4 for the priority rule.
+        *   `v_surf_n`, `v_surf_p` (float, cm/s): Schottky surface recombination velocities (default from Richardson constants).
     *   **Returns:** `None`
 
 *   **`set_contact_voltage(contact_name, voltage)`**
