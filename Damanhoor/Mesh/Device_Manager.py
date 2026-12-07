@@ -120,6 +120,7 @@ class PhysicsManager:
             'voltage': 0.0,
             'type': type.upper(),
             'workfunction': workfunction,
+            'barrier_height': barrier_height,
             'v_surf_n': v_surf_n,
             'v_surf_p': v_surf_p,
         })

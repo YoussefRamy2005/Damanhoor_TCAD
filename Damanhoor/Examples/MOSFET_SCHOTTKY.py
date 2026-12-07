@@ -60,34 +60,18 @@ if __name__ == "__main__":
 
 
     # =========================================================
-    # 1. Spatial Grid
+    # 1. Spatial Grid (Matched to Silvaco x.mesh / y.mesh via ratio)
     # =========================================================
-    # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
-    # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
-    
-    # # Negative Y region for the Oxide, positive Y for Silicon
-    # mesher.add_y_region(start=-0.01, end=0.0, h1=0.001, ratio=1.0) # Ultra-fine oxide mesh
-    # mesher.add_y_region(start=0.0, end=1.5, h1=0.01, ratio=1.3)    # Substrate
-    # # mesher.add_y_region(start=0.0, end=1.5, h1=0.005, ratio=1.0, method='erfc', center=0, h_max=0.5, encroach=3.0)
-    # 1. Source region: Pulls the mesh towards the junction at x = 1.0
-    mesher.add_x_region(start=0.0, end=1.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
-    
-    # 2. Channel (Left Half): Pulls the mesh towards the junction at x = 1.0
-    mesher.add_x_region(start=1.0, end=2.5, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
-    
-    # 3. Channel (Right Half): Pulls the mesh towards the junction at x = 4.0
-    mesher.add_x_region(start=2.5, end=4.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
-    
-    # 4. Drain region: Pulls the mesh towards the junction at x = 4.0
-    mesher.add_x_region(start=4.0, end=5.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
-    
+    # --- X-Axis Meshing ---
+    mesher.add_x_region(start=0.0, end=1.0, h1=0.1, ratio=(1.0 - 0.1) / (1.0 - 0.005))
+    mesher.add_x_region(start=1.0, end=2.5, h1=0.005, ratio=(1.5 - 0.005) / (1.5 - 0.1))
+    mesher.add_x_region(start=2.5, end=4.0, h1=0.1, ratio=(1.5 - 0.1) / (1.5 - 0.005))
+    mesher.add_x_region(start=4.0, end=5.0, h1=0.005, ratio=(1.0 - 0.005) / (1.0 - 0.1))
+
     # --- Y-Axis Meshing ---
-    # Negative Y region for the Oxide (Ultra-fine uniform mesh is usually sufficient here)
-    mesher.add_y_region(start=-0.05, end=0.0, h1=0.001, ratio=1.0) 
-    
-    # Silicon Substrate: Dense at the Oxide-Silicon interface (center=0.0)
-    # h1 is extremely small (0.001) to resolve the quantum/inversion layer, relaxing to h_max=0.2 in deep bulk.
-    mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
+    mesher.add_y_region(start=-0.05, end=0.0, h1=0.001, ratio=1.0)
+    mesher.add_y_region(start=0.0, end=0.2, h1=0.001, ratio=(0.2 - 0.001) / (0.2 - 0.05))
+    mesher.add_y_region(start=0.2, end=1.5, h1=0.05, ratio=(1.3 - 0.05) / (1.3 - 0.2))
 
     # =========================================================
     # 2. Add Material Regions
@@ -113,8 +97,8 @@ if __name__ == "__main__":
     # 4. Add Contacts (4-Terminal Device)
     # =========================================================
     mesher.add_contact("Source", x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.0, type='ohmic')
-    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='schottky', workfunction=4.7228)  # Schottky contact with a barrier height of 0.7 eV
-    mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')  # Schottky contact with a workfunction of 4.5 eV
+    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='schottky', workfunction=4.7228)  # Midgap Schottky contact (phi_Bn ~ 0.5528 eV)
+    mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')
     mesher.add_contact("Bulk", x_min=0.0, x_max=5.0, y_min=1.5, y_max=1.5, type='ohmic')
 
 
