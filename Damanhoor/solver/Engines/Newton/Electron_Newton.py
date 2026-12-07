@@ -66,7 +66,8 @@ class ElectronNewton:
     def _setup_boundary_and_oxide_masks(self, state):
         """Pre-computes boolean arrays for instant boundary wiping at C-speed."""
         self.ox_idx = state.oxide_idx
-        self.bnd_idx = state.ohmic_nodes
+        self.bnd_idx = np.concatenate((state.ohmic_nodes, state.schottky_vsurf_false_nodes))
+        self.schottky_exchange_nodes = state.schottky_vsurf_true_nodes
         
         ox_rows = 3 * self.ox_idx + self.ROW_OFFSET
         bnd_rows = 3 * self.bnd_idx + self.ROW_OFFSET
@@ -220,10 +221,12 @@ class ElectronNewton:
         # ========================================================
         # 6b. Schottky Thermionic-Emission Boundary Condition
         # ========================================================
-        if len(getattr(state, 'schottky_nodes', ())) > 0:
-            s_idx = state.schottky_nodes
-            F_n[s_idx] += self.q * state.schottky_s_n * (state.n[s_idx] - state.schottky_n_bnd)
-            dFn_dn_main[s_idx] += self.q * state.schottky_s_n
+        s_idx = self.schottky_exchange_nodes
+        if s_idx.size:
+            active = state.schottky_vsurf_mask
+            exchange = self.q * state.schottky_s_n[active]
+            F_n[s_idx] += exchange * (state.n[s_idx] - state.schottky_n_bnd[active])
+            dFn_dn_main[s_idx] += exchange
 
         # ========================================================
         # 7. Variable Strategy Transformation (Chain Rule)
