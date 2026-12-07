@@ -60,7 +60,7 @@ if __name__ == "__main__":
 
 
     # =========================================================
-    # 1. Spatial Grid
+    # 1. Spatial Grid (Matched to Silvaco x.mesh / y.mesh via ratio)
     # =========================================================
     # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
     # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
@@ -134,8 +134,8 @@ if __name__ == "__main__":
     # 4. Add Contacts (4-Terminal Device)
     # =========================================================
     mesher.add_contact("Source", x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.0, type='ohmic')
-    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='schottky', workfunction=4.7228)  # Schottky contact with a barrier height of 0.7 eV
-    mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')  # Schottky contact with a workfunction of 4.5 eV
+    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='schottky', workfunction=4.7228)  # Midgap Schottky contact (phi_Bn ~ 0.5528 eV)
+    mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')
     mesher.add_contact("Bulk", x_min=0.0, x_max=5.0, y_min=1.5, y_max=1.5, type='ohmic')
 
 
