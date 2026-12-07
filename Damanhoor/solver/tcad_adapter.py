@@ -251,8 +251,10 @@ class TCADDataAdapter:
                 
                 if mesher_contact is None:
                     raise ValueError(f"Contact '{contact_name}' not found in mesher object.")
+
                 
                 contact_temp[contact_name] = {
+                    'name': contact_name,
                     'nodes': [], 
                     'voltage': node.voltage if node.voltage is not None else 0.0,
                     'type': node.contact_type,
@@ -262,12 +264,12 @@ class TCADDataAdapter:
                     'y_max': mesher_contact['y_max'],
                     'horizontal': mesher_contact.get('horizontal'),
                     'workfunction': mesher_contact.get('workfunction'),
-                    'barrier_height': mesher_contact.get('barrier_height'),
                     'v_surf_n': mesher_contact.get('v_surf_n'),
                     'v_surf_p': mesher_contact.get('v_surf_p'),
                 }
                 
             contact_temp[contact_name]['nodes'].append(idx)
+            
 
         return contact_temp
     
