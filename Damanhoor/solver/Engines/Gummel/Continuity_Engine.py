@@ -18,10 +18,12 @@ class ContinuityEngine:
     def _apply_dirichlet_carriers(self, A, b, state, carrier):
         """Stamp the fixed contact densities after the oxide equations."""
         A_lil = A.tolil()
-        for idx in state.ohmic_nodes:
+        fixed_schottky = state.schottky_vsurf_false_nodes
+        for idx in np.concatenate((state.ohmic_nodes, fixed_schottky)):
             A_lil.rows[idx] = [idx]
             A_lil.data[idx] = [1.0]
         b[state.ohmic_nodes] = getattr(state, f'ohmic_{carrier}_bnd')
+        b[fixed_schottky] = getattr(state, f'schottky_{carrier}_bnd')[~state.schottky_vsurf_mask]
         return A_lil.tocsr(), b
 
     def _oxide_carrier_equation(self, A, b, state, RHS=0.0):
@@ -101,11 +103,12 @@ class ContinuityEngine:
         main_diag_n += generation_main_diag
         b_n += generation_b
 
-        # 5b. Schottky Thermionic-Emission Boundary Condition
-        if len(getattr(state, 'schottky_nodes', ())) > 0:
-            s_idx = state.schottky_nodes
-            main_diag_n[s_idx] += self.q * state.schottky_s_n
-            b_n[s_idx] += self.q * state.schottky_s_n * state.schottky_n_bnd
+        s_idx = state.schottky_vsurf_true_nodes
+        if s_idx.size:
+            active = state.schottky_vsurf_mask
+            exchange = self.q * state.schottky_s_n[active]
+            main_diag_n[s_idx] += exchange
+            b_n[s_idx] += exchange * state.schottky_n_bnd[active]
 
         # 6. Sparse Matrix Construction
         I_idx = np.concatenate([np.arange(state.N_unk), np.arange(state.N_unk-1), np.arange(1, state.N_unk), np.arange(state.N_unk-state.Nx), np.arange(state.Nx, state.N_unk)])
@@ -192,10 +195,12 @@ class ContinuityEngine:
         b_p += generation_b
 
         # 5b. Schottky Thermionic-Emission Boundary Condition
-        if len(getattr(state, 'schottky_nodes', ())) > 0:
-            s_idx = state.schottky_nodes
-            main_diag_p[s_idx] += self.q * state.schottky_s_p
-            b_p[s_idx] += self.q * state.schottky_s_p * state.schottky_p_bnd
+        s_idx = state.schottky_vsurf_true_nodes
+        if s_idx.size:
+            active = state.schottky_vsurf_mask
+            exchange = self.q * state.schottky_s_p[active]
+            main_diag_p[s_idx] += exchange
+            b_p[s_idx] += exchange * state.schottky_p_bnd[active]
 
         # 6. Sparse Matrix Construction
         I_idx = np.concatenate([np.arange(state.N_unk), np.arange(state.N_unk-1), np.arange(1, state.N_unk), np.arange(state.N_unk-state.Nx), np.arange(state.Nx, state.N_unk)])

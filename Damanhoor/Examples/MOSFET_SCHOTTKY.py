@@ -134,8 +134,7 @@ if __name__ == "__main__":
     # 4. Add Contacts (4-Terminal Device)
     # =========================================================
     mesher.add_contact("Source", x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.0, type='ohmic')
-    # mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='schottky', workfunction=4.7228, v_surf_n=1e20, v_surf_p=1e20, v_surf_config=False)
-    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='ohmic')  # Midgap Schottky contact (phi_Bn ~ 0.5528 eV)
+    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='schottky', workfunction=4.7228, v_surf_config=True)
     mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')
     mesher.add_contact("Bulk", x_min=0.0, x_max=5.0, y_min=1.5, y_max=1.5, type='ohmic')
 
@@ -222,7 +221,7 @@ if __name__ == "__main__":
     adapter = TCADDataAdapter(mesher_obj=mesher)
 
     # Instantiate the Sweep class and pass the Adapter and solver class (make sure DCSweep is imported above)
-    sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine = physics_engine)
+    sweeper = DCSweep(adapter=adapter, solving_method='gummel', physics_engine = physics_engine)
 
 
     
@@ -312,7 +311,7 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat(all_iv_dfs, ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_SCHOTTKY_DRAIN_NO_VSURF_VG2_testing_2.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_SCHOTTKY_DRAIN_SURF_VG2_gummel_added_config.csv")
     combined_df.to_csv(csv_path, index=False)
 
 

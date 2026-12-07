@@ -23,12 +23,10 @@ class BoundaryManager:
                 )
 
     def initialize_device_boundaries(self, state):
-        Nc, phi_i, velocities = self._get_semiconductor_reference()
-
-        state.schottky_s_n, state.schottky_s_p = schottky_exchange_rates(state, self.schottky, velocities)
+        _, phi_i, velocities = self._get_semiconductor_reference()
 
         self._initialize_ohmic(state, phi_i)
-        self._initialize_schottky(state, phi_i, Nc)
+        self._initialize_schottky(state, phi_i, velocities)
 
     def _initialize_ohmic(self, state, phi_i):
         """Store fixed zero-bias potential and charge-neutral carrier densities."""
@@ -63,28 +61,27 @@ class BoundaryManager:
         state.ohmic_p_bnd = state.p[nodes]
 
 
-    def _initialize_schottky(self, state, phi_i, Nc):
+    def _initialize_schottky(self, state, phi_i, velocities):
         """Store fixed potential and equilibrium densities for thermionic exchange."""
         VT = constants.SimState.VT
 
         # group all Schottky contact nodes together for efficiency
         nodes = self._contact_nodes(self.schottky)
         state.schottky_contact_nodes = nodes
-        state.schottky_nodes =         nodes[state.semiconductor_mask[nodes]]
+        state.schottky_nodes = nodes[state.semiconductor_mask[nodes]]
 
         # initialize the Schottky contact potential and carrier densities
         state.n[nodes] = state.p[nodes] = 0.0
 
-
-        for contact in self.schottky.values():
+        exchange_contacts = {}
+        for name, contact in self.schottky.items():
             ids = np.asarray(contact['nodes'], dtype=int)
             psi_m = self._metal_potential(contact, phi_i)
             state.phi[ids] = psi_m
 
-            if contact['v_surf_config'] == True:
-                state.schottky_vsurf_true_nodes = np.concatenate((state.schottky_vsurf_true_nodes, ids))
-            else:
-                state.schottky_vsurf_false_nodes = np.concatenate((state.schottky_vsurf_false_nodes, ids))
+            mode = contact.get('v_surf_config')
+            if mode is None or mode:
+                exchange_contacts[name] = contact
 
             semiconductor = ids[state.semiconductor_mask[ids]]
             if not semiconductor.size:
@@ -99,6 +96,12 @@ class BoundaryManager:
         state.schottky_n_bnd = state.n[state.schottky_nodes]
         state.schottky_p_bnd = state.p[state.schottky_nodes]
 
+        active = np.isin(state.schottky_nodes, self._contact_nodes(exchange_contacts))
+        state.schottky_vsurf_mask = active
+        rates = np.zeros((2, state.schottky_nodes.size))
+        rates[:, active] = schottky_exchange_rates(state, exchange_contacts, velocities)
+        state.schottky_s_n, state.schottky_s_p = rates
+
 
     def apply_bias(self, state):
         """Apply contact voltages."""
@@ -112,8 +115,10 @@ class BoundaryManager:
 
         state.n[state.ohmic_nodes] = state.ohmic_n_bnd
         state.p[state.ohmic_nodes] = state.ohmic_p_bnd
-        state.n[state.schottky_vsurf_false_nodes] = state.schottky_n_bnd
-        state.p[state.schottky_vsurf_false_nodes] = state.schottky_p_bnd
+        fixed = ~state.schottky_vsurf_mask
+        fixed_nodes = state.schottky_vsurf_false_nodes
+        state.n[fixed_nodes] = state.schottky_n_bnd[fixed]
+        state.p[fixed_nodes] = state.schottky_p_bnd[fixed]
 
 
 
