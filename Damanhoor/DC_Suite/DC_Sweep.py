@@ -43,6 +43,9 @@ class DCSweep:
 
             print(f"\n{'='*40}")
             print(f" Step: {contact_name} = {current_voltage:.4f} V ")
+            for c in self.adapter.contacts.values():
+                if c['voltage'] != 0.0:
+                    print(f"  Contact '{c['name']}': Voltage = {c['voltage']:.4f} V")
             print(f"{'='*40}")
             
             # 2. Update the contact voltage in the adapter

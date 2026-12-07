@@ -91,12 +91,25 @@ class DeviceState:
         self.schottky_contact_nodes = np.array([], dtype=int)
         self.schottky_phi_bnd = np.array([], dtype=float)
 
-        # Schottky thermionic-emission boundary arrays (semiconductor Schottky contacts)
+         # Arrays in the order of the semiconductor Schottky nodes.
         self.schottky_nodes = np.array([], dtype=int)
+        self.schottky_vsurf_mask = np.array([], dtype=bool)
         self.schottky_s_n = np.array([], dtype=float)
         self.schottky_s_p = np.array([], dtype=float)
         self.schottky_n_bnd = np.array([], dtype=float)
         self.schottky_p_bnd = np.array([], dtype=float)
+
+        # self.schottky_vsurf_true_nodes = np.array([], dtype=int)
+        # self.schottky_vsurf_false_nodes = np.array([], dtype=int)
+
+
+    @property
+    def schottky_vsurf_true_nodes(self):
+        return self.schottky_nodes[self.schottky_vsurf_mask]
+
+    @property
+    def schottky_vsurf_false_nodes(self):
+        return self.schottky_nodes[~self.schottky_vsurf_mask]
 
 
     def load_initial_guess(self, guess_data):
