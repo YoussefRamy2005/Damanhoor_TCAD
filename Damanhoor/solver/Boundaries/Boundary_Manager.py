@@ -23,12 +23,10 @@ class BoundaryManager:
                 )
 
     def initialize_device_boundaries(self, state):
-        Nc, phi_i, velocities = self._get_semiconductor_reference()
-
-        state.schottky_s_n, state.schottky_s_p = schottky_exchange_rates(state, self.schottky, velocities)
+        _, phi_i, velocities = self._get_semiconductor_reference()
 
         self._initialize_ohmic(state, phi_i)
-        self._initialize_schottky(state, phi_i, Nc)
+        self._initialize_schottky(state, phi_i, velocities)
 
     def _initialize_ohmic(self, state, phi_i):
         """Store fixed zero-bias potential and charge-neutral carrier densities."""
@@ -63,36 +61,39 @@ class BoundaryManager:
         state.ohmic_p_bnd = state.p[nodes]
 
 
-    def _initialize_schottky(self, state, phi_i, Nc):
-        """Store fixed potential and equilibrium densities for thermionic exchange."""
+    def _initialize_schottky(self, state, phi_i, velocities):
+        """Store metal potentials and carrier boundary data at zero bias."""
         VT = constants.SimState.VT
-
-        # group all Schottky contact nodes together for efficiency
         nodes = self._contact_nodes(self.schottky)
+        silicon_nodes = nodes[state.semiconductor_mask[nodes]]
         state.schottky_contact_nodes = nodes
-        state.schottky_nodes =         nodes[state.semiconductor_mask[nodes]]
+        state.schottky_nodes = silicon_nodes
 
-        # initialize the Schottky contact potential and carrier densities
-        state.n[nodes] = state.p[nodes] = 0.0
-
+        # Legacy payloads can omit the mode or carry None.
+        exchange_contacts = {
+            name: contact for name, contact in self.schottky.items()
+            if contact.get('v_surf_config') is None or contact['v_surf_config']
+        }
+        active = np.isin(silicon_nodes, self._contact_nodes(exchange_contacts))
+        state.schottky_vsurf_mask = active
 
         for contact in self.schottky.values():
             ids = np.asarray(contact['nodes'], dtype=int)
-            psi_m = self._metal_potential(contact, phi_i)
-            state.phi[ids] = psi_m
+            state.phi[ids] = self._metal_potential(contact, phi_i)
 
-            semiconductor = ids[state.semiconductor_mask[ids]]
-            if not semiconductor.size:
-                continue
+        state.n[nodes] = state.p[nodes] = 0.0
+        ni = state.nie[silicon_nodes]
+        potential_over_vt = state.phi[silicon_nodes] / VT
+        state.n[silicon_nodes] = np.maximum(ni * np.exp(potential_over_vt), 1e-60)
+        state.p[silicon_nodes] = np.maximum(ni * np.exp(-potential_over_vt), 1e-60)
 
-            ni = state.nie[semiconductor]
-            state.n[semiconductor] = np.maximum(ni * np.exp(psi_m / VT), 1e-60)
-            state.p[semiconductor] = np.maximum(ni * np.exp(-psi_m / VT), 1e-60)
-
-        # store the zero-bias Schottky reference values for thermionic exchange in solver for Robin boundary conditions
         state.schottky_phi_bnd = state.phi[nodes]
-        state.schottky_n_bnd = state.n[state.schottky_nodes]
-        state.schottky_p_bnd = state.p[state.schottky_nodes]
+        state.schottky_n_bnd = state.n[silicon_nodes]
+        state.schottky_p_bnd = state.p[silicon_nodes]
+
+        rates = np.zeros((2, silicon_nodes.size))
+        rates[:, active] = schottky_exchange_rates(state, exchange_contacts, velocities)
+        state.schottky_s_n, state.schottky_s_p = rates
 
 
     def apply_bias(self, state):
@@ -107,6 +108,22 @@ class BoundaryManager:
 
         state.n[state.ohmic_nodes] = state.ohmic_n_bnd
         state.p[state.ohmic_nodes] = state.ohmic_p_bnd
+
+        fixed = ~state.schottky_vsurf_mask
+        fixed_nodes = state.schottky_vsurf_false_nodes
+        state.n[fixed_nodes] = state.schottky_n_bnd[fixed]
+        state.p[fixed_nodes] = state.schottky_p_bnd[fixed]
+
+        contact_nodes = state.schottky_contact_nodes
+        oxide_nodes = contact_nodes[~state.semiconductor_mask[contact_nodes]]
+        state.n[oxide_nodes] = state.p[oxide_nodes] = 0.0
+
+        active = state.schottky_vsurf_mask
+        active_nodes = state.schottky_vsurf_true_nodes
+        for density, equilibrium in ((state.n, state.schottky_n_bnd), (state.p, state.schottky_p_bnd)):
+            guess = density[active_nodes]
+            invalid = ~np.isfinite(guess) | (guess <= 0.0)
+            density[active_nodes[invalid]] = equilibrium[active][invalid]
 
 
 

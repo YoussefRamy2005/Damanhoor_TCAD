@@ -9,6 +9,7 @@ from Mesh.Interface_handling import InterfaceHandler
 from Mesh.Property_Assigner import PropertyAssigner
 from Mesh.mesher import DeviceMesher
 from Physics import constants
+from Physics.materials import silicon
 from Physics.models_config import PhysicsConfig
 from Physics.physics_engine import PhysicsEngine
 from solver.Boundaries.Boundary_Manager import BoundaryManager
@@ -27,7 +28,8 @@ class SchottkyContactTests(unittest.TestCase):
         mesh.add_y_region(start=0.0, end=1.0, h1=0.1, ratio=1.0)
         mesh.add_device_region("silicon", 0.0, 1.0, 0.0, 1.0)
         mesh.add_doping_region("n", 1e16, 0.0, 1.0, 0.0, 1.0)
-        mesh.add_contact("anode", *contact_bounds, type="schottky", barrier_height=0.7, **contact_options)
+        contact_options.setdefault("workfunction", silicon.affinity + 0.7)
+        mesh.add_contact("anode", *contact_bounds, type="schottky", **contact_options)
         mesh.add_contact("cathode", 1.0, 1.0, 0.0, 1.0)
         if with_oxide:
             mesh.add_device_region("oxide", 0.3, 0.7, 0.0, 0.2)
@@ -52,6 +54,61 @@ class SchottkyContactTests(unittest.TestCase):
         state = DeviceState(payload)
         BoundaryManager(payload, physics).initialize_device_boundaries(state)
         return state
+
+    def test_mixed_carrier_modes_restore_only_fixed_schottky_densities(self):
+        physics, adapter = self.make_diode(with_oxide=True, v_surf_config=False)
+        anode = adapter.contacts["ANODE"]
+        gate = adapter.contacts["GATE"]
+        self.assertIs(anode["v_surf_config"], False)
+        gate.pop("v_surf_config")  # Older payloads use thermionic exchange.
+        payload = adapter.get_solver_payload()
+        state = DeviceState(payload)
+        boundaries = BoundaryManager(payload, physics)
+        boundaries.initialize_device_boundaries(state)
+        boundaries.initialize_device_boundaries(state)
+
+        gate_nodes = np.asarray(gate["nodes"])
+        gate_silicon = gate_nodes[state.semiconductor_mask[gate_nodes]]
+        gate_oxide = gate_nodes[~state.semiconductor_mask[gate_nodes]]
+        self.assertTrue(gate_silicon.size and gate_oxide.size)
+        np.testing.assert_array_equal(state.schottky_vsurf_true_nodes, gate_silicon)
+        np.testing.assert_array_equal(state.schottky_vsurf_false_nodes, anode["nodes"])
+
+        nodes = state.schottky_nodes
+        active = state.schottky_vsurf_mask
+        state.n[nodes] = 2.0 * state.schottky_n_bnd
+        state.p[nodes] = 2.0 * state.schottky_p_bnd
+        state.n[gate_oxide] = state.p[gate_oxide] = 123.0
+        gate["voltage"] = 0.1
+        boundaries.apply_bias(state)
+
+        np.testing.assert_array_equal(state.n[nodes[~active]], state.schottky_n_bnd[~active])
+        np.testing.assert_array_equal(state.p[nodes[~active]], state.schottky_p_bnd[~active])
+        np.testing.assert_array_equal(state.n[gate_silicon], 2.0 * state.schottky_n_bnd[active])
+        np.testing.assert_array_equal(state.p[gate_silicon], 2.0 * state.schottky_p_bnd[active])
+        np.testing.assert_array_equal(state.n[gate_oxide], 0.0)
+        np.testing.assert_array_equal(state.p[gate_oxide], 0.0)
+        np.testing.assert_array_equal(state.phi[gate_nodes], 0.1)
+
+    def test_newton_and_gummel_keep_fixed_schottky_densities_during_sweep(self):
+        for method in ("newton", "gummel"):
+            for gate_exchange_enabled in (True, False):
+                with self.subTest(method=method, gate_exchange_enabled=gate_exchange_enabled):
+                    physics, adapter = self.make_diode(with_oxide=True, v_surf_config=False)
+                    gate = adapter.contacts["GATE"]
+                    gate.update(v_surf_config=gate_exchange_enabled, workfunction=4.75)
+                    sweep = DCSweep(adapter, method, physics)
+                    with redirect_stdout(StringIO()):
+                        points = sweep.run_sweep("anode", 0.0, 0.01, 2, solving_variable="slotboom",
+                                                 cutback_config=False)
+                    np.testing.assert_allclose([point["voltage"] for point in points], [0.0, 0.005, 0.01])
+                    for point in points:
+                        state = point["state_data"]
+                        fixed = ~state.schottky_vsurf_mask
+                        nodes = state.schottky_vsurf_false_nodes
+                        self.assertEqual(bool(state.schottky_vsurf_true_nodes.size), gate_exchange_enabled)
+                        np.testing.assert_allclose(state.n[nodes], state.schottky_n_bnd[fixed], rtol=1e-12, atol=0)
+                        np.testing.assert_allclose(state.p[nodes], state.schottky_p_bnd[fixed], rtol=1e-12, atol=0)
 
     def test_box_uses_its_longer_axis_for_all_contact_nodes(self):
         physics, adapter = self.make_diode((0.2, 0.6, 0.1, 0.9), v_surf_n=100.0)
