@@ -12,23 +12,48 @@ class DCSweep:
         self.solving_method = solving_method.upper()
         self.physics_engine = physics_engine
         
-    def run_sweep(self, contact_name, v_start, v_stop, num_steps, 
+    def run_sweep(self, contact_name=None, v_start=0.0, v_stop=0.0, num_steps=0, 
                   max_steps=100, cutback_config=True, cutback_ratio=2, 
                   max_cutback=4, guess_strategy="ZERO_ORDER", solving_variable='LINEAR',
-                  ext_initial_guess = None
+                  ext_initial_guess=None, initial_guess_only=False
         ):
 
         solving_variable = solving_variable.upper()
-        contact_name = contact_name.upper()
 
-
-        # 1. Instantiate the Global Managers
+        # 1. Instantiate the Guess Manager
         guess_manager = GuessManager(guess_strategy, self.physics_engine)
+        sweep_results = []
+
+        if initial_guess_only:
+            print(f"\n{'='*40}")
+            print(" Solving Initial Guess (Thermal Equilibrium Only) ")
+            print(f"{'='*40}")
+
+            current_payload = self.adapter.get_solver_payload()
+            current_state = DeviceState(current_payload)
+            boundary_manager = BoundaryManager(current_payload, self.physics_engine)
+            boundary_manager.initialize_device_boundaries(current_state)
+
+            converged = guess_manager.prepare_initial_state(current_state, 0.0)
+            if converged:
+                print("Initial guess converged. Storing state and exiting.")
+                sweep_results.append({
+                    'voltage'    : 0.0,
+                    'state_data' : current_state
+                })
+            else:
+                print("Initial guess failed to converge. Exiting without storing state.")
+
+            return sweep_results
+
+        if contact_name is None:
+            raise ValueError("Error: 'contact_name' is required unless initial_guess_only=True.")
+
+
+        contact_name = contact_name.upper()
         solver_director = SolverDirector(self.solving_method, self.physics_engine, solving_variable, self.adapter)
 
-
         voltages = list(np.linspace(v_start, v_stop, num_steps + 1))
-        sweep_results = [] 
         idx = 0
         consecutive_cutbacks = 0
         
@@ -131,10 +156,10 @@ class DCSweep:
         temperatures,
         assigner,
         interface_handler,
-        contact_name,
-        v_start,
-        v_stop,
-        num_steps,
+        contact_name=None,
+        v_start=0.0,
+        v_stop=0.0,
+        num_steps=0,
         max_steps=100,
         cutback_config=True,
         cutback_ratio=2,
@@ -144,6 +169,7 @@ class DCSweep:
         pre_biases=None,
         measure_contact=None,
         initial_contacts=None,
+        initial_guess_only=False,
     ):
         """
         Executes a full DC sweep at each temperature in `temperatures`.
@@ -207,6 +233,7 @@ class DCSweep:
                     guess_strategy=guess_strategy,
                     solving_variable=solving_variable,
                     ext_initial_guess=current_guess,
+                    initial_guess_only=initial_guess_only,
                 )
 
                 entry = {"sweep_results": sweep_results}
