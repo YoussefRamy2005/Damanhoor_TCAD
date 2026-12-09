@@ -28,8 +28,7 @@ class GuessManager:
         """
         if not self.history:
             # No history exists (First point of the sweep). Run Equilibrium!
-            self.equilibrium_solver.solve_equilibrium(state)
-            return
+            return self.equilibrium_solver.solve_equilibrium(state)
 
         # History exists. Generate a guess via extrapolation.
         extrapolated_guess = None
@@ -52,3 +51,4 @@ class GuessManager:
 
         # Inject the generated guess directly into the state object
         state.load_initial_guess(extrapolated_guess)
+        return True

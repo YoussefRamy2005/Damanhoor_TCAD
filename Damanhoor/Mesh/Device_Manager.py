@@ -99,7 +99,7 @@ class PhysicsManager:
     # ==========================================
     def add_contact(self, name, x_min=None, x_max=None, y_min=None, y_max=None,
                     type='ohmic', tolerance=1e-5, workfunction=None,
-                    v_surf_n=None, v_surf_p=None):
+                    v_surf_n=None, v_surf_p=None, v_surf_config=False):
         """Define a contact. Schottky exchange uses the longer axis of its bounds."""
         v_surf_n = validate_surface_velocity(name, 'v_surf_n', v_surf_n)
         v_surf_p = validate_surface_velocity(name, 'v_surf_p', v_surf_p)
@@ -120,9 +120,9 @@ class PhysicsManager:
             'voltage': 0.0,
             'type': type.upper(),
             'workfunction': workfunction,
-            'barrier_height': barrier_height,
             'v_surf_n': v_surf_n,
             'v_surf_p': v_surf_p,
+            'v_surf_config': v_surf_config
         })
         
         # Update grid lines to ensure nodes exist precisely at the contact edges

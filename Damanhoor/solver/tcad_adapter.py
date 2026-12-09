@@ -266,6 +266,7 @@ class TCADDataAdapter:
                     'workfunction': mesher_contact.get('workfunction'),
                     'v_surf_n': mesher_contact.get('v_surf_n'),
                     'v_surf_p': mesher_contact.get('v_surf_p'),
+                    'v_surf_config': mesher_contact.get('v_surf_config')
                 }
                 
             contact_temp[contact_name]['nodes'].append(idx)

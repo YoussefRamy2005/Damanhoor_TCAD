@@ -36,7 +36,7 @@ def run_post_processing():
 
     data_file = os.path.join(
         base_dir,
-        "Dr_Wael/DG_MOSFET_Vd01.dat"
+        "FERMI_TESTS/PN_FERMI_OFF.dat"
     )
 
 
@@ -102,7 +102,7 @@ def run_post_processing():
         p=final_state.p,
         nie=final_state.nie,
         cut_axis='y',
-        cut_pos=0.02,
+        cut_pos=0.5,
     )
 
     # [4] Plot the carrier concentrations using a logarithmic scale.
@@ -111,7 +111,7 @@ def run_post_processing():
         final_state.n,
         final_state.p,
         cut_axis='y',
-        cut_pos=1.5
+        cut_pos=0.5
     )
 
 
@@ -125,7 +125,7 @@ def run_post_processing():
         mesher,
         final_current_data,
         cut_axis='y',
-        cut_pos=0.02,
+        cut_pos=0.5,
     )
 
     plot_currents_3d(
@@ -140,7 +140,7 @@ def run_post_processing():
     plot_iv_curve(
         voltages,
         currents,
-        title='MOSFET_simulation.dat',
+        title='PN_FERMI_ON.dat',
         log_scale=False
     )
 
