@@ -70,8 +70,8 @@ def plot_carriers_1d(mesher, n, p, cut_axis='x', cut_pos=None):
     # in regions where the carrier concentration is zero,
     # such as insulating regions.
     # np.abs() also protects against small numerical oscillations.
-    n_safe = np.abs(n_slice) + 1e-5
-    p_safe = np.abs(p_slice) + 1e-5
+    n_safe = np.abs(n_slice) + 0
+    p_safe = np.abs(p_slice) + 0
 
     # ==========================================
     # 3. Plot using a logarithmic scale

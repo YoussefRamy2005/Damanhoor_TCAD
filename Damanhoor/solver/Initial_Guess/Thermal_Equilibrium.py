@@ -10,7 +10,7 @@ class ThermalEquilibrium:
         self.physics_engine = physics_engine
         self.q = constants.q
 
-    def solve_equilibrium(self, state, max_iter=50, tol=1e-5):
+    def solve_equilibrium(self, state, max_iter=100, tol=1e-5):
         """Solves the non-linear Poisson equation at zero bias."""
         VT = constants.SimState.VT
         fermi_parameters = None
@@ -28,6 +28,7 @@ class ThermalEquilibrium:
         print("-" * 27)
 
         n, p, density_slope = self._carrier_terms(state, VT, fermi_parameters)
+        converged = False
         for iter_idx in range(1, max_iter + 1):
             # ------------------------------------
             # FVM Matrix Assembly 
@@ -76,7 +77,7 @@ class ThermalEquilibrium:
 
             # Step and update
             dphi = spsolve(J_poisson, F)
-            maxStep = 10 * VT
+            maxStep = 10 * VT 
             dphi = np.clip(dphi, -maxStep, maxStep)
             max_dphi = np.max(np.abs(dphi))
 
@@ -112,11 +113,13 @@ class ThermalEquilibrium:
     
 
             if max_dphi < tol:
+                converged = True
                 break
                 
         # Lock in Equilibrium Carriers to the state
         state.n = n
         state.p = p
+        return converged
 
     def _fermi_parameters(self, state):
         semiconductor = state.non_oxide_idx
