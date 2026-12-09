@@ -1,5 +1,5 @@
 import numpy as np
-
+"""SLOTBOOM BGN"""
 
 def calculate_bandgap_narrowing(total_impurity, parameters):
     """Return positive bandgap reduction in eV at each semiconductor node."""
@@ -19,7 +19,8 @@ def calculate_bandgap_narrowing(total_impurity, parameters):
     # The rational form avoids a cancellation for low impurity concentrations.
     low = log_ratio < 0
     reduction = log_ratio + root
-    reduction[low] = curvature / (root[low] - log_ratio[low])
+    reduction[low] = curvature / (root[low] - log_ratio[low])   # Use the rational form for low impurity concentrations -->
+    # This is used if N<<Reference with vectorization.
 
     # Scatter the local reductions back into the full nodal array, including undoped nodes.
     result = np.zeros_like(total_impurity)

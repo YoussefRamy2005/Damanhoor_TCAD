@@ -21,6 +21,7 @@ from Physics import constants
 from Mesh.Verifying_results import (verify_mesh_results, verify_payload_results)
 from Mesh.Interface_handling import InterfaceHandler
 from Plot.save_data import save_simulation
+from Plot.element_plot import plot_device_elements
 
 plt.ion()
 if __name__ == "__main__":
@@ -28,7 +29,7 @@ if __name__ == "__main__":
     # Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
         doping_dependent_mobility=True,
-        field_dependent_mobility=True,
+        field_dependent_mobility=False,
 
         # Recombination Models
         srh_recombination=True,
@@ -63,7 +64,7 @@ if __name__ == "__main__":
 
     # 3. Channel Right Half (6.0 to 11.0 um): Pulls mesh towards junction at x = 11.0
     mesher.add_x_region(start=6.0, end=11.0, h1=0.005, method='erfc', center=11.0, h_max=0.1, encroach=2.0)
-
+    
     # 4. Drain region (11.0 to 12.0 um): Pulls mesh towards junction at x = 11.0
     mesher.add_x_region(start=11.0, end=12.0, h1=0.005, method='erfc', center=11.0, h_max=0.1, encroach=2.0)
 
@@ -75,7 +76,7 @@ if __name__ == "__main__":
     mesher.add_y_region(start=0.0, end=0.025, h1=0.001, method='erfc', center=0.0, h_max=0.005, encroach=2.0)
 
     # Silicon Film Bottom Half: Dense at Bottom Oxide-Silicon interface (center=0.05)
-    mesher.add_y_region(start=0.025, end=0.05, h1=0.001, method='erfc', center=0.05, h_max=0.005, encroach=2.0)
+    mesher.add_y_region(start=0.025, end=0.05, h1=0.001, method='erfc', center=0.05, h_max=0.00, encroach=2.0)
 
     # Bottom Oxide layer: Tox2 = 250 A = 0.025 um
     mesher.add_y_region(start=0.05, end=0.075, h1=0.001, ratio=1.0)
@@ -107,7 +108,7 @@ if __name__ == "__main__":
     # =========================================================
     mesher.add_contact("Source", x_min=0.0, x_max=0.0, y_min=0.0, y_max=0.05, type='ohmic')
     mesher.add_contact("Drain", x_min=12.0, x_max=12.0, y_min=0.0, y_max=0.05, type='ohmic')
-    mesher.add_contact("Gate_Top", x_min=1.0, x_max=11.0, y_min=-0.025, y_max=-0.025, type='ohmic')
+    mesher.add_contact("Gate_Bot", x_min=1.0, x_max=11.0, y_min=-0.025, y_max=-0.025, type='ohmic')
     mesher.add_contact("Gate_Bot", x_min=1.0, x_max=11.0, y_min=0.075, y_max=0.075, type='ohmic')
 
     # =========================================================
@@ -123,10 +124,17 @@ if __name__ == "__main__":
     interface_handler = InterfaceHandler(mesh=mesher)
     interface_handler.process_interfaces()
 
+
+    # plot_device_elements(mesher)
+    # plt.show(block=False)
+
+
+
+
     adapter = TCADDataAdapter(mesher_obj=mesher)
 
     # Instantiate the Sweep class and pass the Adapter and solver class
-    sweeper = DCSweep(adapter=adapter, solving_method='gummel_newton', physics_engine=physics_engine)
+    sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine=physics_engine)
 
     # Stage 1: Ramp Drain to 0.1 V
     Drain_bias = sweeper.run_sweep(
@@ -145,67 +153,69 @@ if __name__ == "__main__":
 
     final_state_drain_bias = Drain_bias[-1]['state_data']
 
-    # Stage 2A: Ramp Gate_Top from 0 V to -2 V
-    Gate_top_neg = sweeper.run_sweep(
-        contact_name="gate_top",
-        v_start=0,
-        v_stop=-2,
-        num_steps=30,
-        max_steps=201,
-        cutback_config=True,
-        cutback_ratio=2,
-        max_cutback=4,
-        guess_strategy='ZERO_ORDER',
-        solving_variable='quasi_fermi',
-        ext_initial_guess=final_state_drain_bias
-    )
-    final_state_gate_top_neg = Gate_top_neg[-1]['state_data']
+    # # Stage 2A: Ramp Gate_Top from 0 V to -2 V
+    # Gate_top_neg = sweeper.run_sweep(
+    #     contact_name="gate_top",
+    #     v_start=0,
+    #     v_stop=-2,
+    #     num_steps=90,
+    #     max_steps=201,
+    #     cutback_config=True,
+    #     cutback_ratio=2,
+    #     max_cutback=4,
+    #     guess_strategy='ZERO_ORDER',
+    #     solving_variable='quasi_fermi',
+    #     ext_initial_guess=final_state_drain_bias
+    # )
+    # final_state_gate_top_neg = Gate_top_neg[-1]['state_data']
 
     # Stage 2B: Ramp Gate_Bot from 0 V to -2 V
     Gate_bot_neg = sweeper.run_sweep(
         contact_name="gate_bot",
         v_start=0,
         v_stop=-2,
-        num_steps=30,
+        num_steps=90,
         max_steps=201,
         cutback_config=True,
         cutback_ratio=2,
         max_cutback=4,
         guess_strategy='ZERO_ORDER',
         solving_variable='quasi_fermi',
-        ext_initial_guess=final_state_gate_top_neg
+        # ext_initial_guess=final_state_gate_top_neg
+        ext_initial_guess=final_state_drain_bias
     )
     final_state_gate_bot_neg = Gate_bot_neg[-1]['state_data']
 
     # Stage 3A: Sweep Gate_Top from -2 V to 4 V (while Gate_Bot = -2 V)
-    Gate_top_bias = sweeper.run_sweep(
-        contact_name="gate_top",
-        v_start=-2,
-        v_stop=4,
-        num_steps=100,
-        max_steps=201,
-        cutback_config=True,
-        cutback_ratio=2,
-        max_cutback=4,
-        guess_strategy='ZERO_ORDER',
-        solving_variable='quasi_fermi',
-        ext_initial_guess=final_state_gate_bot_neg
-    )
-    final_state_gate_top_bias = Gate_top_bias[-1]['state_data']
+    # Gate_top_bias = sweeper.run_sweep(
+    #     contact_name="gate_top",
+    #     v_start=-2,
+    #     v_stop=4,
+    #     num_steps=300,
+    #     max_steps=201,
+    #     cutback_config=True,
+    #     cutback_ratio=2,
+    #     max_cutback=4,
+    #     guess_strategy='ZERO_ORDER',
+    #     solving_variable='quasi_fermi',
+    #     ext_initial_guess=final_state_gate_bot_neg
+    # )
+    # final_state_gate_top_bias = Gate_top_bias[-1]['state_data']
 
     # Stage 3B: Sweep Gate_Bot from -2 V to 4 V (while Gate_Top = 4 V)
     Gate_bot_bias = sweeper.run_sweep(
         contact_name="gate_bot",
         v_start=-2,
         v_stop=4,
-        num_steps=100,
+        num_steps=300,
         max_steps=201,
         cutback_config=True,
         cutback_ratio=2,
         max_cutback=4,
         guess_strategy='ZERO_ORDER',
         solving_variable='quasi_fermi',
-        ext_initial_guess=final_state_gate_top_bias
+        # ext_initial_guess=final_state_gate_top_bias
+        ext_initial_guess=final_state_gate_bot_neg
     )
 
     # Extract I-V Data for plotting

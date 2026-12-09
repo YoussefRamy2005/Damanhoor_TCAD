@@ -83,6 +83,7 @@ class BoundaryManager:
             for edge_id in contact["edge_ids"]:
                 edge = self.mesher.edges[edge_id]
 
+                ############### BUG if we define the ohmic contact on oxide it will cause an error.
                 if contact_type == "GATE":
                     if "SEMICONDUCTOR" in edge["categories"] or not {"OXIDE", "INSULATOR"}.intersection(edge["categories"]):
                         raise ValueError(f"Gate '{contact_name}' must lie on a dielectric edge.")
@@ -91,6 +92,8 @@ class BoundaryManager:
 
                 # Give each endpoint half of its contact-edge length for the integrated Schottky
                 # carrier flux.
+
+                ################ Check this later for shotkky contacts.
                 if contact_type == "SCHOTTKY":
                     if sum(side["category"] == "SEMICONDUCTOR" for side in edge["sides"]) != 1:
                         raise ValueError(f"Schottky contact '{contact_name}' needs one silicon side per edge.")
@@ -99,6 +102,8 @@ class BoundaryManager:
                         contact_length[node_id] += 0.5 * edge["primal_length"] * UM_TO_CM
 
             for node_id in contact["node_ids"]:
+
+                
                 if node_id in potential_bc:
                     raise ValueError(f"Node {node_id} belongs to multiple contacts.")
 
@@ -107,6 +112,8 @@ class BoundaryManager:
                     offset = contact.get("potential_offset", 0.0)
                     if contact.get("work_function") is not None:
                         nc, _ = self.density_of_states
+                        # If user defines a metal work function,
+                        #  apply the offset to the gate potential to account for the built-in barrier.
                         offset = (self.electron_affinity - contact["work_function"]
                                   + self.thermal_voltage * math.log(nc / self.intrinsic_concentration))
                     potential_bc[node_id] = applied_voltage + offset
@@ -114,6 +121,9 @@ class BoundaryManager:
 
                 # Check the semiconductor portion of the endpoint control volume before applying a
                 # carrier boundary.
+
+                ################ BUG if we define the ohmic contact on oxide it will cause an error.
+
                 node = self.mesher.nodes[node_id]
                 semiconductor_materials = {material for material in node["materials"]
                                            if MaterialDB.get_material(material)["category"] == "SEMICONDUCTOR"}
@@ -123,13 +133,16 @@ class BoundaryManager:
 
                 # Use the local gap shift to obtain the intrinsic density at the contact node.
                 shift = state.bandgap_shift[node_id]
-                ni = self.intrinsic_concentration * math.exp(shift / self.thermal_voltage)
+                ni = self.intrinsic_concentration * math.exp(shift / self.thermal_voltage)  #ni Effective 
 
                 # Fix n and p at an ohmic terminal. At a Schottky terminal, retain the
                 # barrier-dependent exchange instead.
                 if contact_type == "OHMIC":
-                    n0, p0 = self._ohmic_densities(state.net_doping[node_id], ni)
+                    n0, p0 = self._ohmic_densities(state.net_doping[node_id], ni) # Returns the majority and minority carrier densities
+                    # at the ohmic contact node.
                     n_bc[node_id], p_bc[node_id] = n0, p0
+
+                ## Check this later for shotkky contacts.    
                 else:
                     n0, p0, speed_n, speed_p = self._thermionic_values(contact, ni, shift)
                     schottky_n[node_id] = contact_length[node_id] * speed_n, n0
@@ -148,22 +161,25 @@ class BoundaryManager:
         state.potential_bc, state.n_bc, state.p_bc = potential_bc, n_bc, p_bc
         state.schottky_n, state.schottky_p = schottky_n, schottky_p
 
-        # Start the trial fields at the prescribed values. Schottky carrier densities remain
-        # unknown.
+        # Start the trial fields at the prescribed values. Schottky carrier densities remain unknown.
+
         for node_id in potential_bc:
             state.potential[node_id] = potential_bc[node_id]
 
         # Dielectric-only carrier rows have a fixed zero target, including in restarted Newton solves.
-        dielectric = state.semiconductor_area == 0
+        dielectric = state.semiconductor_area == 0  #  Check if this line is general for any material.
         state.n[dielectric] = 0.0
         state.p[dielectric] = 0.0
 
         for node_id in n_bc:
-            state.n[node_id], state.p[node_id] = n_bc[node_id], p_bc[node_id]
+            state.n[node_id], state.p[node_id] = n_bc[node_id], p_bc[node_id]   #Only for ohmic contacts, the schottky contacts are not set here.
+            #They are set in the schottky exchange terms.
 
     @staticmethod
     def _ohmic_densities(net_doping, ni):
-        # Solve charge neutrality and n0*p0 = ni^2 without subtractive cancellation
+        # Solve charge neutrality and n0*p0 = ni^2 without subtractive cancellation --> 
+        # Catastropic cancellation occurs when the net doping
+        #  is much larger than the intrinsic density. That's why there's absolute in net doping.
         half_doping = 0.5 * net_doping
         majority = abs(half_doping) + math.hypot(half_doping, ni)
 
@@ -171,6 +187,8 @@ class BoundaryManager:
         minority = (ni / majority) * ni
         return (majority, minority) if net_doping >= 0 else (minority, majority)
 
+
+#### Check this later for shotkky contacts.
     def _thermionic_values(self, contact, ni, bandgap_shift):
         # The barrier fixes reference densities. The Richardson law gives the
         # exchange velocities for carrier flux at the silicon boundary.
