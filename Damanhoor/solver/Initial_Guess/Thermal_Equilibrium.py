@@ -1,6 +1,7 @@
+import warnings
 import numpy as np
 from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import MatrixRankWarning, spsolve
 from Physics import constants
 from solver.Mathematical_functions.Fermi_Dirac import normalized_fermi_dirac_integral
 
@@ -27,7 +28,19 @@ class ThermalEquilibrium:
         print(f"   i    j  m {tol_x_log:6.2f}* -26.0*")
         print("-" * 27)
 
+        phi_init = np.copy(state.phi)
+        n_init = np.copy(state.n)
+        p_init = np.copy(state.p)
+
         n, p, density_slope = self._carrier_terms(state, VT, fermi_parameters)
+        if not (
+            np.isfinite(n).all()
+            and np.isfinite(p).all()
+            and np.isfinite(density_slope).all()
+        ):
+            print("Equilibrium failed: nonfinite initial carrier density.")
+            return False
+
         converged = False
         for iter_idx in range(1, max_iter + 1):
             # ------------------------------------
@@ -75,8 +88,23 @@ class ThermalEquilibrium:
                 charge = contact_doping - (n[neutral_contacts] - p[neutral_contacts])
                 F[neutral_contacts] = VT * charge / density_slope[neutral_contacts]
 
+            if not (np.isfinite(J_poisson.data).all() and np.isfinite(F).all()):
+                print("Equilibrium failed: nonfinite linear system.")
+                break
+
             # Step and update
-            dphi = spsolve(J_poisson, F)
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", MatrixRankWarning)
+                    dphi = spsolve(J_poisson, F)
+            except (RuntimeError, MatrixRankWarning) as e:
+                print(f"Equilibrium failed: Jacobian factorization error: {e}")
+                break
+
+            if not np.isfinite(dphi).all():
+                print("Equilibrium failed: nonfinite linear solve.")
+                break
+
             maxStep = 10 * VT 
             dphi = np.clip(dphi, -maxStep, maxStep)
             max_dphi = np.max(np.abs(dphi))
@@ -86,6 +114,13 @@ class ThermalEquilibrium:
             state.phi += dphi
 
             n, p, density_slope = self._carrier_terms(state, VT, fermi_parameters)
+            if not (
+                np.isfinite(n).all()
+                and np.isfinite(p).all()
+                and np.isfinite(density_slope).all()
+            ):
+                print("Equilibrium failed: nonfinite carrier density.")
+                break
 
             F_column = self.q * ( (p - n) * state.semi_fvm_fraction + state.C_net) 
             F = F_Matrix.dot(state.phi) + F_column
@@ -94,6 +129,10 @@ class ThermalEquilibrium:
             if neutral_contacts.size:
                 charge = contact_doping - (n[neutral_contacts] - p[neutral_contacts])
                 F[neutral_contacts] = self.q * charge
+
+            if not np.isfinite(F).all():
+                print("Equilibrium failed: nonfinite residual.")
+                break
 
             rhs_norm = np.max(np.abs(F))
             # rhs_norm = 1e-30
@@ -115,11 +154,17 @@ class ThermalEquilibrium:
             if max_dphi < tol:
                 converged = True
                 break
-                
+
+        if not converged:
+            state.phi[:] = phi_init
+            state.n[:] = n_init
+            state.p[:] = p_init
+            return False
+
         # Lock in Equilibrium Carriers to the state
         state.n = n
         state.p = p
-        return converged
+        return True
 
     def _fermi_parameters(self, state):
         semiconductor = state.non_oxide_idx
@@ -141,18 +186,22 @@ class ThermalEquilibrium:
     @staticmethod
     def _carrier_terms(state, VT, fermi_parameters):
         """Return n, p, and the derivative of n - p with respect to phi / VT."""
+        n = np.zeros_like(state.phi)
+        p = np.zeros_like(state.phi)
+        density_slope = np.zeros_like(state.phi)
+
         if fermi_parameters is None:
-            n = state.nie * np.exp(state.phi / VT)
-            p = state.nie * np.exp(-state.phi / VT)
-            return n, p, n + p
+            semiconductor = state.non_oxide_idx
+            reduced_potential = state.phi[semiconductor] / VT
+            n[semiconductor] = state.nie[semiconductor] * np.exp(reduced_potential)
+            p[semiconductor] = state.nie[semiconductor] * np.exp(-reduced_potential)
+            density_slope[semiconductor] = n[semiconductor] + p[semiconductor]
+            return n, p, density_slope
 
         semiconductor, Nc, Nv, eta_n0, eta_p0 = fermi_parameters
         reduced_potential = state.phi[semiconductor] / VT
         eta_n = eta_n0 + reduced_potential
         eta_p = eta_p0 - reduced_potential
-        n = np.zeros_like(state.phi)
-        p = np.zeros_like(state.phi)
-        density_slope = np.zeros_like(state.phi)
         n[semiconductor] = Nc * normalized_fermi_dirac_integral(0.5, eta_n)
         p[semiconductor] = Nv * normalized_fermi_dirac_integral(0.5, eta_p)
         density_slope[semiconductor] = (
