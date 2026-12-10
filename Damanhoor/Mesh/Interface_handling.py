@@ -2,8 +2,26 @@ from Mesh.mesh_gen import MaterialDB
 import numpy as np
 
 class InterfaceHandler:
-    def __init__(self, mesh):
+    def __init__(self, mesh, physics_engine=None):
         self.mesh = mesh
+        self.physics_engine = physics_engine if physics_engine is not None else getattr(mesh, 'physics_engine', None)
+
+    def _get_surface_recombination_settings(self):
+        """Return (surface_enabled, bulk_srh_enabled, Sn_cm_s, Sp_cm_s)."""
+        if self.physics_engine is None:
+            return False, True, 0.0, 0.0
+        config = getattr(self.physics_engine, 'config', None)
+        if config is None:
+            return False, True, 0.0, 0.0
+        bulk_srh_enabled = bool(
+            getattr(config, 'srh_recombination', False)
+            or getattr(config, 'con_srh_recombination', False)
+        )
+        surface_enabled = bool(getattr(config, 'surface_recombination', False))
+        if not surface_enabled:
+            return False, bulk_srh_enabled, 0.0, 0.0
+        sn, sp = self.physics_engine.get_surface_recombination_velocities()
+        return True, bulk_srh_enabled, float(sn), float(sp)
 
     def process_interfaces(self):
         self._compute_effective_nodes()
@@ -12,8 +30,10 @@ class InterfaceHandler:
     def _compute_effective_nodes(self):
 
         self.mesh.semi_fvm_fraction = []
+        surface_enabled, bulk_srh_enabled, sn_surf, sp_surf = self._get_surface_recombination_settings()
 
         for node in self.mesh.nodes:
+            d_i_um = float(getattr(node, 'surface_interface_length', 0.0)) if surface_enabled else 0.0
             total_cv_area = sum(node.sub_cv.values())
 
             # Variable to track the fraction for the current node
@@ -56,8 +76,16 @@ class InterfaceHandler:
                         phys_divisor = total_cv_area
                         
                     node.eff_nie = sum(node.nie[k] * node.sub_cv[k] for k in semi_keys) / semi_cv_area
-                    inv_tau_n = sum(node.sub_cv[k] / node.tau_n[k] for k in semi_keys if node.sub_cv[k] > 0.0 and node.tau_n[k] > 0.0)
-                    inv_tau_p = sum(node.sub_cv[k] / node.tau_p[k] for k in semi_keys if node.sub_cv[k] > 0.0 and node.tau_p[k] > 0.0)
+                    if bulk_srh_enabled or not surface_enabled:
+                        inv_tau_n = sum(node.sub_cv[k] / node.tau_n[k] for k in semi_keys if node.sub_cv[k] > 0.0 and node.tau_n[k] > 0.0)
+                        inv_tau_p = sum(node.sub_cv[k] / node.tau_p[k] for k in semi_keys if node.sub_cv[k] > 0.0 and node.tau_p[k] > 0.0)
+                    else:
+                        inv_tau_n = 0.0
+                        inv_tau_p = 0.0
+                    if surface_enabled and d_i_um > 0.0:
+                        # Convert d_i (um) and S (cm/s -> 1e4 um/s) to match semi_cv_area (um^2) / tau (s).
+                        inv_tau_n += d_i_um * 1e4 * sn_surf
+                        inv_tau_p += d_i_um * 1e4 * sp_surf
                     node.eff_tau_n = (semi_cv_area / inv_tau_n) if inv_tau_n > 0.0 else 0.0
                     node.eff_tau_p = (semi_cv_area / inv_tau_p) if inv_tau_p > 0.0 else 0.0
                     node.eff_mobility_n = sum(node.mobility_n[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
@@ -88,8 +116,12 @@ class InterfaceHandler:
                     node.eff_N_A = float(node.N_A)
                     node.eff_doping = float(node.doping)
                     node.eff_nie = float(node.nie)
-                    node.eff_tau_n = float(node.tau_n)
-                    node.eff_tau_p = float(node.tau_p)
+                    if surface_enabled and not bulk_srh_enabled:
+                        node.eff_tau_n = 0.0
+                        node.eff_tau_p = 0.0
+                    else:
+                        node.eff_tau_n = float(node.tau_n)
+                        node.eff_tau_p = float(node.tau_p)
                     node.eff_mobility_n = float(node.mobility_n)
                     node.eff_mobility_p = float(node.mobility_p)
                     node.eff_Dn = float(node.Dn)

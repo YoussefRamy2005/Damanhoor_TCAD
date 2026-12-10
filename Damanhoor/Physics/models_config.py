@@ -1,6 +1,7 @@
 # config/models_config.py
 
 from dataclasses import dataclass
+import math
 
 @dataclass
 class PhysicsConfig:
@@ -24,6 +25,8 @@ class PhysicsConfig:
     auger_recombination: bool = False 
     direct_recombination: bool = False
     surface_recombination: bool = False
+    Sn_surface: float | None = None
+    Sp_surface: float | None = None
 
     # Generation Models
     linear_impact_ionization: bool = False
@@ -51,6 +54,19 @@ class PhysicsConfig:
             raise ValueError("field_mobility_skip_derivative_iters must be a non-negative integer.")
         if self.field_mobility_adaptive_derivatives is not None and not isinstance(self.field_mobility_adaptive_derivatives, bool):
             raise ValueError("field_mobility_adaptive_derivatives must be True, False, or None.")
+        for name in ("Sn_surface", "Sp_surface"):
+            val = getattr(self, name)
+            if val is None:
+                continue
+            if isinstance(val, bool):
+                raise ValueError(f"{name} must be a finite, non-negative number in cm/s (or None).")
+            try:
+                num = float(val)
+            except (TypeError, ValueError, OverflowError) as error:
+                raise ValueError(f"{name} must be a finite, non-negative number in cm/s (or None).") from error
+            if not math.isfinite(num) or num < 0.0:
+                raise ValueError(f"{name} must be a finite, non-negative number in cm/s (or None).")
+            setattr(self, name, num)
 
     @property
     def has_field_dependent_mobility(self) -> bool:

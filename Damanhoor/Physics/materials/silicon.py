@@ -27,8 +27,8 @@ Cp_auger = 9.9e-32 # cm^6/s
 C_direct = 1.0e-14 # cm^3/s
 
 # Surface Recombination Velocities (Example defaults)
-Sn_surface = 1.0e3 # cm/s
-Sp_surface = 1.0e3 # cm/s 
+Sn_surface = 0 # cm/s
+Sp_surface = 0 # cm/s 
 
 
 # Generation constants (for impact ionization)

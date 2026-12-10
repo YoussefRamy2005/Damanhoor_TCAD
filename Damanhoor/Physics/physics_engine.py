@@ -208,16 +208,33 @@ class PhysicsEngine:
             return calculate_tau_node(total_impurity, tau0_n, tau0_p)
         else:
             return tau0_n, tau0_p
+
+    def get_surface_recombination_velocities(self):
+        """Returns (Sn, Sp) in cm/s when surface recombination is enabled, else (0.0, 0.0)."""
+        if self.config.surface_recombination:
+            sn = silicon.Sn_surface if self.config.Sn_surface is None else self.config.Sn_surface
+            sp = silicon.Sp_surface if self.config.Sp_surface is None else self.config.Sp_surface
+            # print(f"Using surface recombination velocities: Sn = {sn:.2e} cm/s, Sp = {sp:.2e} cm/s")
+            return float(sn), float(sp)
+        return 0.0, 0.0
         
     def get_recombination(self, n, p, nie, tau_n, tau_p, carrier_type='n'):
         # Engine controls which Recombination models are added to the matrices
         main_diag = np.zeros_like(n)
         b_vec = np.zeros_like(n)
 
+        # InterfaceHandler already folds surface recombination into tau_n/tau_p (ATLAS Eq. 3-421/3-422);
+        # elif only runs when bulk SRH is off so bulk nodes with tau == 0 stay inactive.
         if self.config.con_srh_recombination or self.config.srh_recombination:
             diag_srh, b_srh = calculate_srh_recombination(n, p, nie, tau_n, tau_p, carrier_type)
             main_diag += diag_srh
             b_vec += b_srh
+        elif self.config.surface_recombination:
+            active = (tau_n > 0.0) & (tau_p > 0.0)
+            if np.any(active):
+                diag_srh, b_srh = calculate_srh_recombination(n, p, nie, tau_n, tau_p, carrier_type)
+                main_diag += np.where(active, diag_srh, 0.0)
+                b_vec += np.where(active, b_srh, 0.0)
 
         if self.config.direct_recombination:
             diag_dir, b_dir = calculate_direct_recombination(n, p, nie, carrier_type)
@@ -277,11 +294,20 @@ class PhysicsEngine:
         dR_dp_tot = np.zeros_like(p)
 
         # 1. SRH Recombination
+        # InterfaceHandler already folds surface recombination into tau_n/tau_p (ATLAS Eq. 3-421/3-422);
+        # elif only runs when bulk SRH is off so bulk nodes with tau == 0 stay inactive.
         if self.config.con_srh_recombination or self.config.srh_recombination:
             R_srh, dRsrh_dn, dRsrh_dp = calculate_SRH_recombination_newton(n, p, nie, tau_n, tau_p)
             R_tot += R_srh
             dR_dn_tot += dRsrh_dn
             dR_dp_tot += dRsrh_dp
+        elif self.config.surface_recombination:
+            active = (tau_n > 0.0) & (tau_p > 0.0)
+            if np.any(active):
+                R_srh, dRsrh_dn, dRsrh_dp = calculate_SRH_recombination_newton(n, p, nie, tau_n, tau_p)
+                R_tot += np.where(active, R_srh, 0.0)
+                dR_dn_tot += np.where(active, dRsrh_dn, 0.0)
+                dR_dp_tot += np.where(active, dRsrh_dp, 0.0)
 
         # 2. auger Recombination
         if self.config.auger_recombination:

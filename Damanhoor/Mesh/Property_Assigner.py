@@ -43,6 +43,7 @@ class PropertyAssigner:
         for node in nodes:
             node.neighbour_nodes.clear()
             node.sub_cv.clear()
+            node.surface_interface_length = 0.0
         for edge in edges:
             self.mesh.nodes[edge.node1].neighbour_nodes.append(edge.node2)
             self.mesh.nodes[edge.node2].neighbour_nodes.append(edge.node1)
@@ -189,7 +190,31 @@ class PropertyAssigner:
                 edge.edge_Dn = phys_props['Dn']
                 edge.edge_Dp = phys_props['Dp']
 
+        self._assign_surface_interface_lengths()
         return nodes, edges
+
+    def _assign_surface_interface_lengths(self):
+        """Accumulate per-node interface lengths d_i (um) along semiconductor-dielectric edges."""
+        nodes = self.mesh.nodes
+        for edge in self.mesh.edges:
+            if getattr(edge, 'boundary_code', 0) in (2, 3, 7):
+                continue
+            edge_mat = getattr(edge, 'edge_material', None)
+            if isinstance(edge_mat, dict):
+                cats = {
+                    MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category']
+                    for reg in edge_mat.values()
+                }
+                is_semi_dielectric = ('SEMICONDUCTOR' in cats) and bool(cats & {'OXIDE', 'INSULATOR'})
+            else:
+                is_semi_dielectric = getattr(edge, 'boundary_code', 0) in (1, 5)
+            if not is_semi_dielectric:
+                continue
+            half_len = 0.5 * float(getattr(edge, 'length', 0.0))
+            if half_len <= 0.0:
+                continue
+            nodes[edge.node1].surface_interface_length += half_len
+            nodes[edge.node2].surface_interface_length += half_len
 
     def get_physical_properties(self, N_D, N_A, region_name, target='node'):
         region_category = MaterialDB.PROPS.get(region_name, {'category': 'UNKNOWN'})['category']

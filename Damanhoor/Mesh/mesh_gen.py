@@ -91,6 +91,7 @@ class Node:
     # Effective densities of states in the semiconductor (cm^-3).
     Nc: float = 0.0
     Nv: float = 0.0
+    surface_interface_length: float = 0.0
 
 
 @dataclass
