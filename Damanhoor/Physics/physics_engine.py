@@ -47,6 +47,12 @@ class PhysicsEngine:
             
         self.update_temperature_dependent_parameters()
 
+    @staticmethod
+    def _calculate_temperature_dependent_dos(temp):
+        """Return temperature-scaled (Nc, Nv) in cm^-3 at lattice temperature `temp` (K)."""
+        dos_scale = (temp / 300.0) ** 1.5
+        return silicon.Nc_300 * dos_scale, silicon.Nv_300 * dos_scale
+
     def update_temperature_dependent_parameters(self):
         current_temp = constants.SimState.T
         
@@ -59,8 +65,7 @@ class PhysicsEngine:
             self.Eg = silicon.Eg_300
             
         if self.config.DOS_temperature_dependence:
-            self.Nc = silicon.Nc_300 * ((current_temp / 300.0) ** 1.5)
-            self.Nv = silicon.Nv_300 * ((current_temp / 300.0) ** 1.5)
+            self.Nc, self.Nv = self._calculate_temperature_dependent_dos(current_temp)
         else:
             self.Nc = silicon.Nc_300
             self.Nv = silicon.Nv_300
@@ -82,8 +87,12 @@ class PhysicsEngine:
         """
         T = constants.SimState.T
         q = constants.q
-        v_sn = (silicon.A_richardson_n * (T ** 2)) / (q * self.Nc)
-        v_sp = (silicon.A_richardson_p * (T ** 2)) / (q * self.Nv)
+        if self.config.DOS_temperature_dependence:
+            Nc, Nv = self.Nc, self.Nv
+        else:
+            Nc, Nv = self._calculate_temperature_dependent_dos(T)
+        v_sn = (silicon.A_richardson_n * (T ** 2)) / (q * Nc)
+        v_sp = (silicon.A_richardson_p * (T ** 2)) / (q * Nv)
         return v_sn, v_sp
 
 
