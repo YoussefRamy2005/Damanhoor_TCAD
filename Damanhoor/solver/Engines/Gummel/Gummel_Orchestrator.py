@@ -85,6 +85,8 @@ class GummelOrchestrator:
             # 4. Solve Continuity (Returns new arrays, does not overwrite state yet)
             n_new = self.continuity_engine.solve_electrons(self.state, phi_new, n_inter, p_inter)
             p_new = self.continuity_engine.solve_holes(self.state, phi_new, n_inter, p_inter)
+            n_new[self.state.oxide_idx] = 0.0
+            p_new[self.state.oxide_idx] = 0.0
             
             # 5. Calculate Errors
             # err_phi = np.max(np.abs(phi_new - phi_curr) / np.maximum(np.abs(phi_new) , 1.0))

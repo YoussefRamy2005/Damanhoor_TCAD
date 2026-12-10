@@ -296,9 +296,11 @@ class ElectronNewton:
             # Slotboom variables: u = Phi_n, v = Phi_p
             # n = nie * exp(phi / VT) * u  =>  dn/du = nie * exp(phi / VT)
             # p = nie * exp(-phi / VT) * v =>  dp/dv = nie * exp(-phi / VT)
-            
-            dn_du = state.nie * np.exp(state.phi / VT)
-            dp_dv = state.nie * np.exp(-state.phi / VT)
+            semi = state.non_oxide_idx
+            dn_du = np.zeros(N)
+            dp_dv = np.zeros(N)
+            dn_du[semi] = state.nie[semi] * np.exp(state.phi[semi] / VT)
+            dp_dv[semi] = state.nie[semi] * np.exp(-state.phi[semi] / VT)
             
             dFn_dn_main *= dn_du
             dFn_dn_right    *= np.roll(dn_du, -1)

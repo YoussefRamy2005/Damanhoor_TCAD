@@ -252,10 +252,15 @@ class NewtonOrchestrator:
                 
             elif self.solving_variable == 'SLOTBOOM':
                 # dx_var_n and dx_var_p represent the additive linear steps Delta Phi_n and Delta Phi_p
-                
-                # Direct update bypassing explicit Slotboom back-calculation
-                n_new = n_curr * np.exp(dx_phi / VT)  + self.state.nie * dx_var_n * np.exp(phi_new / VT)
-                p_new = p_curr * np.exp(-dx_phi / VT) + self.state.nie * dx_var_p * np.exp(-phi_new / VT)
+                # Evaluate only on semiconductor nodes so large oxide potentials never trigger 0 * exp(phi/VT) = NaN.
+                semi = self.state.non_oxide_idx
+                n_new = np.zeros_like(n_curr)
+                p_new = np.zeros_like(p_curr)
+                n_new[semi] = n_curr[semi] * np.exp(dx_phi[semi] / VT) + self.state.nie[semi] * dx_var_n[semi] * np.exp(phi_new[semi] / VT)
+                p_new[semi] = p_curr[semi] * np.exp(-dx_phi[semi] / VT) + self.state.nie[semi] * dx_var_p[semi] * np.exp(-phi_new[semi] / VT)
+
+            n_new[self.state.oxide_idx] = 0.0
+            p_new[self.state.oxide_idx] = 0.0
             
 
 
