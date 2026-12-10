@@ -4,6 +4,7 @@ class PropertyAssigner:
     def __init__(self, mesh, physics_engine):
         self.mesh = mesh
         self.physics_engine = physics_engine
+        self.mesh.physics_engine = physics_engine
 
     def categorize_mesh(self):
         interface_set = set()
@@ -22,11 +23,10 @@ class PropertyAssigner:
                 boundary_set.add(edge.node1)
                 boundary_set.add(edge.node2)
                 self.mesh.Outer_boundary_edges.append(edge)
-            else:
-                if edge.is_interface:
-                    interface_set.add(edge.node1)
-                    interface_set.add(edge.node2)
-                    self.mesh.interface_edges.append(edge)
+            if edge.is_interface:
+                interface_set.add(edge.node1)
+                interface_set.add(edge.node2)
+                self.mesh.interface_edges.append(edge)
 
         self.mesh.Outer_boundary_nodes = sorted(list(set(boundary_set)))
         self.mesh.interface_nodes = sorted(list(set(interface_set)))
@@ -42,6 +42,7 @@ class PropertyAssigner:
         # 1. Determine neighboring nodes
         for node in nodes:
             node.neighbour_nodes.clear()
+            node.sub_cv.clear()
         for edge in edges:
             self.mesh.nodes[edge.node1].neighbour_nodes.append(edge.node2)
             self.mesh.nodes[edge.node2].neighbour_nodes.append(edge.node1)
