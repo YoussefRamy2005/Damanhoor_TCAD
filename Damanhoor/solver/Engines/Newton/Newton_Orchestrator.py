@@ -1,3 +1,4 @@
+import warnings
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import MatrixRankWarning, spsolve
@@ -52,14 +53,19 @@ class NewtonOrchestrator:
     # ==========================================
     def solve_newton_loop(self, max_iter=25, tol_phi=1e-5, tol_n_var=1e-5, tol_p_var=1e-5):
         """Executes the Fully Coupled Drift-Diffusion Newton-Raphson loop."""
+        self.iterations_lim_reached = False
         constants.SimState.T = constants.SimState.T
         VT = constants.SimState.VT
         N = self.state.N_unk
 
-        # 1. Extract the initial state to local variables
-        phi_curr = self.state.phi
-        n_curr   = self.state.n
-        p_curr   = self.state.p
+        # 1. Snapshot initial state (for clean rollback on failure) and copy into trial variables
+        phi_init = np.copy(self.state.phi)
+        n_init   = np.copy(self.state.n)
+        p_init   = np.copy(self.state.p)
+
+        phi_curr = np.copy(phi_init)
+        n_curr   = np.copy(n_init)
+        p_curr   = np.copy(p_init)
 
 
         has_field_mobility = self.config.has_field_dependent_mobility
@@ -157,7 +163,9 @@ class NewtonOrchestrator:
             # dx = spsolve(J_sys, -F_sys)
 
             try:
-                dx = spsolve(J_sys, -F_sys)
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", MatrixRankWarning)
+                    dx = spsolve(J_sys, -F_sys)
             except (RuntimeError, MatrixRankWarning) as e:
                 if adaptive_derivs and linearize_transport:
                     print(f"{newton:4d}      N  RETRY (factorization error: {e}) -> mob_d=OFF(fb)")
@@ -333,12 +341,17 @@ class NewtonOrchestrator:
             if newton == max_iter:
                 self.iterations_lim_reached = True
 
-        # 10. Loop Finished! Commit the final converged arrays to the actual memory bank
-        self.state.phi = phi_curr
-        self.state.n = n_curr
-        self.state.p = p_curr
+        # 10. Commit only on convergence; restore initial state on failure so trial arrays do not leak.
+        if self.iterations_lim_reached:
+            self.state.phi = phi_init
+            self.state.n = n_init
+            self.state.p = p_init
+        else:
+            self.state.phi = phi_curr
+            self.state.n = n_curr
+            self.state.p = p_curr
 
-        # Final physics update for post-processing accuracy
+        # Refresh physics models for the kept state (post-processing or clean rollback)
         self.state_dependent_physics.update_all_state_dependent_models(
             self.state.phi, self.state.n, self.state.p
         )
