@@ -54,6 +54,16 @@ class PhysicsConfig:
             raise ValueError("field_mobility_skip_derivative_iters must be a non-negative integer.")
         if self.field_mobility_adaptive_derivatives is not None and not isinstance(self.field_mobility_adaptive_derivatives, bool):
             raise ValueError("field_mobility_adaptive_derivatives must be True, False, or None.")
+        if self.Eg_universal_model_temperature_dependence and self.Eg_Passler_model_temperature_dependence:
+            raise ValueError(
+                "Eg_universal_model_temperature_dependence and Eg_Passler_model_temperature_dependence "
+                "are mutually exclusive; disable one before enabling the other."
+            )
+        if self.bgn_KLAASSEN and self.bgn_SLOOTBOOM:
+            raise ValueError(
+                "bgn_KLAASSEN and bgn_SLOOTBOOM are mutually exclusive; "
+                "set bgn_KLAASSEN=False when enabling bgn_SLOOTBOOM."
+            )
         for name in ("Sn_surface", "Sp_surface"):
             val = getattr(self, name)
             if val is None:
