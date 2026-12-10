@@ -142,6 +142,39 @@ class SchottkyApplyBiasTests(unittest.TestCase):
         np.testing.assert_array_equal(state.n[anode_nodes], eq_n)
         np.testing.assert_array_equal(state.p[anode_nodes], eq_p)
 
+    def test_vsurf_config_defaults_consistently_to_false(self):
+        mesh = DeviceMesher()
+        mesh.add_x_region(start=0.0, end=1.0, h1=0.25, ratio=1.0)
+        mesh.add_y_region(start=0.0, end=0.5, h1=0.25, ratio=1.0)
+        mesh.add_device_region("Silicon", 0.0, 1.0, 0.0, 0.5)
+        mesh.add_doping_region("N", 1e16, 0.0, 1.0, 0.0, 0.5)
+        mesh.add_contact("anode", 0.0, 0.0, 0.0, 0.5, type="schottky", workfunction=4.8)
+        mesh.add_contact("cathode", 1.0, 1.0, 0.0, 0.5, type="schottky", workfunction=4.8, v_surf_config=None)
+
+        physics = PhysicsEngine(PhysicsConfig(field_dependent_mobility=False, bgn_KLAASSEN=False))
+        with redirect_stdout(StringIO()):
+            mesh.generate_nodes()
+            mesh.generate_elements()
+            mesh.generate_edges()
+            PropertyAssigner(mesh, physics).assign_properties()
+            InterfaceHandler(mesh).process_interfaces()
+            adapter = TCADDataAdapter(mesh)
+
+        # Device_Manager normalizes omitted and None v_surf_config to False
+        self.assertIs(adapter.contacts["ANODE"]["v_surf_config"], False)
+        self.assertIs(adapter.contacts["CATHODE"]["v_surf_config"], False)
+
+        # BoundaryManager also defaults missing / None v_surf_config to False on raw payloads
+        payload = adapter.get_solver_payload()
+        del payload["contacts"]["ANODE"]["v_surf_config"]
+        payload["contacts"]["CATHODE"]["v_surf_config"] = None
+        state = DeviceState(payload)
+        BoundaryManager(payload, physics).initialize_device_boundaries(state)
+
+        self.assertFalse(np.any(state.schottky_vsurf_mask))
+        np.testing.assert_array_equal(state.schottky_s_n, 0.0)
+        np.testing.assert_array_equal(state.schottky_s_p, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

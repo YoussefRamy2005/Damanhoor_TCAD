@@ -114,6 +114,7 @@ class PhysicsManager:
         contact_type = type.upper()
         v_surf_n = validate_surface_velocity(name, 'v_surf_n', v_surf_n)
         v_surf_p = validate_surface_velocity(name, 'v_surf_p', v_surf_p)
+        v_surf_config = bool(v_surf_config)
         
         # Handle defaults (spans the whole device if not specified)
         if x_min is None: x_min = min(self.x_lines)

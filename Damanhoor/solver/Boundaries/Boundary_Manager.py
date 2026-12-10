@@ -79,8 +79,7 @@ class BoundaryManager:
             psi_m = self._metal_potential(contact, phi_i)
             state.phi[ids] = psi_m
 
-            mode = contact.get('v_surf_config')
-            if mode is None or mode:
+            if bool(contact.get('v_surf_config')):
                 exchange_contacts[name] = contact
 
             semiconductor = ids[state.semiconductor_mask[ids]]
