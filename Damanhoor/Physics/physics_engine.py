@@ -16,6 +16,8 @@ from Physics.physical_models.bandgap_narrowing import calculate_nie_node
 from Physics.physical_models.mobility import (
     calculate_node_Low_Field_mobility,
     calculate_field_dependent_mobility,
+    calculate_field_dependent_mobility_quasi,
+    calculate_field_dependent_mobility_zak,
     calculate_node_diffusion_coefficient
 )
 
@@ -129,6 +131,68 @@ class PhysicsEngine:
             return calculate_field_dependent_mobility(mu_low_field, E_field, carrier_type, linearize=linearize)
         if linearize:
             return mu_low_field, np.zeros_like(mu_low_field, dtype=float)
+        return mu_low_field
+
+    def get_field_dependent_mobility_quasi(
+        self,
+        mu_low_field,
+        delta_phi,
+        carrier_start,
+        carrier_end,
+        spacing,
+        carrier_type='n',
+        *,
+        d_ln_nie=0.0,
+        valid_edge_mask=None,
+        linearize=False,
+    ):
+        # Engine controls Quasi-Fermi Field-Dependent Mobility flag
+        if self.config.field_dependent_mobility_quasi:
+            return calculate_field_dependent_mobility_quasi(
+                mu_low_field,
+                delta_phi,
+                carrier_start,
+                carrier_end,
+                spacing,
+                carrier_type,
+                d_ln_nie=d_ln_nie,
+                valid_edge_mask=valid_edge_mask,
+                linearize=linearize,
+            )
+        if linearize:
+            zeros = np.zeros_like(mu_low_field, dtype=float)
+            return mu_low_field, zeros, zeros, zeros
+        return mu_low_field
+
+    def get_field_dependent_mobility_zak(
+        self,
+        mu_low_field,
+        delta_phi,
+        carrier_start,
+        carrier_end,
+        spacing,
+        carrier_type='n',
+        *,
+        d_ln_nie=0.0,
+        valid_edge_mask=None,
+        linearize=False,
+    ):
+        # Engine controls Zakhleniuk (combined quasi-Fermi & electric field) mobility flag
+        if self.config.field_dependent_mobility_zak:
+            return calculate_field_dependent_mobility_zak(
+                mu_low_field,
+                delta_phi,
+                carrier_start,
+                carrier_end,
+                spacing,
+                carrier_type,
+                d_ln_nie=d_ln_nie,
+                valid_edge_mask=valid_edge_mask,
+                linearize=linearize,
+            )
+        if linearize:
+            zeros = np.zeros_like(mu_low_field, dtype=float)
+            return mu_low_field, zeros, zeros, zeros
         return mu_low_field
 
     def get_diffusion_coefficient(self, mu):

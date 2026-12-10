@@ -34,12 +34,12 @@ def first_order_predictor(history, target_voltage):
     
     # 3. Predict the carriers exponentially based on the accepted potential shift
     dphi = guess_psi - sol_prev['psi']
-    guess_n = np.maximum(sol_prev['n'] * np.exp(dphi / VT), 1e-60)
-    guess_p = np.maximum(sol_prev['p'] * np.exp(-dphi / VT), 1e-60)
+    # guess_n = np.maximum(sol_prev['n'] * np.exp(dphi / VT), 1e-60)
+    # guess_p = np.maximum(sol_prev['p'] * np.exp(-dphi / VT), 1e-60)
 
     # Carrier guesses remain frozen for stability
-    # guess_n = np.copy(sol_prev['n'])
-    # guess_p = np.copy(sol_prev['p'])
+    guess_n = np.copy(sol_prev['n'])
+    guess_p = np.copy(sol_prev['p'])
 
 
     return {

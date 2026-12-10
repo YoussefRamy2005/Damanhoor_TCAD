@@ -122,28 +122,50 @@ class HoleNewton:
         dFp_dpsi_bottom = np.zeros(N)
         dFp_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (dB(-dpsi_p_y) * state.p[state.Nx:] + dB(dpsi_p_y) * state.p[:-state.Nx])
 
-        if diffusivity_slopes is not None:
-            dD_x, dD_y = diffusivity_slopes
-            start, end = self.nodes_R, self.nodes_L
-            # Product rule for D times the Scharfetter-Gummel balance.
-            balance_x = B_x[start] * state.p[start] - B_neg_x[start] * state.p[end]
-            balance_y = B_y * state.p[:-state.Nx] - B_neg_y * state.p[state.Nx:]
-            flux_slope_x = self.q * dD_x[start] * balance_x / state.dx[start]
-            flux_slope_y = self.q * dD_y * balance_y / state.dy
-
-            dFp_dpsi_right[start] += flux_slope_x / state.cv_x[start]
-            dFp_dpsi_left[end] += flux_slope_x / state.cv_x[end]
-            dFp_dpsi_top[:-state.Nx] += flux_slope_y / state.cv_y[:-state.Nx]
-            dFp_dpsi_bottom[state.Nx:] += flux_slope_y / state.cv_y[state.Nx:]
-
-        dFp_dpsi_main = -(dFp_dpsi_right + dFp_dpsi_left + dFp_dpsi_top + dFp_dpsi_bottom)
-
         # 5. Residual Calculation (F_p)
+        # Computed before adding nonlinear dD/dp terms to dFp_dp_*.
         F_p = (dFp_dp_main * state.p +
                dFp_dp_right * np.roll(state.p, -1) +
                dFp_dp_left * np.roll(state.p, 1) +
                dFp_dp_top * np.roll(state.p, -state.Nx) +
                dFp_dp_bottom * np.roll(state.p, state.Nx))
+
+        if diffusivity_slopes is not None:
+            start, end = self.nodes_R, self.nodes_L
+            # Product rule for D times the Scharfetter-Gummel balance.
+            balance_x = B_x[start] * state.p[start] - B_neg_x[start] * state.p[end]
+            balance_y = B_y * state.p[:-state.Nx] - B_neg_y * state.p[state.Nx:]
+            coeff_x = self.q * balance_x / state.dx[start]
+            coeff_y = self.q * balance_y / state.dy
+
+            # Potential derivatives: dD/d(phi_end - phi_start)
+            flux_dphi_x = coeff_x * diffusivity_slopes.dD_dphi_x[start]
+            dFp_dpsi_right[start] += flux_dphi_x / state.cv_x[start]
+            dFp_dpsi_left[end] += flux_dphi_x / state.cv_x[end]
+
+            if diffusivity_slopes.dD_dphi_y is not None:
+                flux_dphi_y = coeff_y * diffusivity_slopes.dD_dphi_y
+                dFp_dpsi_top[:-state.Nx] += flux_dphi_y / state.cv_y[:-state.Nx]
+                dFp_dpsi_bottom[state.Nx:] += flux_dphi_y / state.cv_y[state.Nx:]
+
+            # Carrier-density derivatives: dD/dp_start and dD/dp_end (quasi-Fermi mobility)
+            if diffusivity_slopes.dD_dc_start_x is not None:
+                flux_dp_start_x = coeff_x * diffusivity_slopes.dD_dc_start_x[start]
+                flux_dp_end_x = coeff_x * diffusivity_slopes.dD_dc_end_x[start]
+                dFp_dp_main[start] += flux_dp_start_x / state.cv_x[start]
+                dFp_dp_right[start] += flux_dp_end_x / state.cv_x[start]
+                dFp_dp_main[end] -= flux_dp_end_x / state.cv_x[end]
+                dFp_dp_left[end] -= flux_dp_start_x / state.cv_x[end]
+
+            if diffusivity_slopes.dD_dc_start_y is not None:
+                flux_dp_start_y = coeff_y * diffusivity_slopes.dD_dc_start_y
+                flux_dp_end_y = coeff_y * diffusivity_slopes.dD_dc_end_y
+                dFp_dp_main[:-state.Nx] += flux_dp_start_y / state.cv_y[:-state.Nx]
+                dFp_dp_top[:-state.Nx] += flux_dp_end_y / state.cv_y[:-state.Nx]
+                dFp_dp_main[state.Nx:] -= flux_dp_end_y / state.cv_y[state.Nx:]
+                dFp_dp_bottom[state.Nx:] -= flux_dp_start_y / state.cv_y[state.Nx:]
+
+        dFp_dpsi_main = -(dFp_dpsi_right + dFp_dpsi_left + dFp_dpsi_top + dFp_dpsi_bottom)
 
         # 6. Recombination Injection
         R, dR_dn, dR_dp = self.physics_engine.get_newton_recombination(
