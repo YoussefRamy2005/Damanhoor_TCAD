@@ -13,8 +13,8 @@ def zero_order_predictor(history):
 def first_order_predictor(history, target_voltage):
     """Linear extrapolation of potential."""
     VT = constants.SimState.VT
-    v_prev_prev, sol_prev_prev = history[0]
-    v_prev, sol_prev = history[1]
+    v_prev_prev, sol_prev_prev = history[-2]
+    v_prev, sol_prev = history[-1]
 
     dv_old = v_prev - v_prev_prev
     dv_new = target_voltage - v_prev
@@ -51,9 +51,9 @@ def first_order_predictor(history, target_voltage):
 def second_order_predictor(history, target_voltage):
     """Quadratic Lagrange extrapolation for variable voltage steps."""
     VT = constants.SimState.VT
-    v0, sol0 = history[0]
-    v1, sol1 = history[1]
-    v2, sol2 = history[2]
+    v0, sol0 = history[-3]
+    v1, sol1 = history[-2]
+    v2, sol2 = history[-1]
     vt = target_voltage
 
     denom0 = (v0 - v1) * (v0 - v2)
@@ -61,7 +61,7 @@ def second_order_predictor(history, target_voltage):
     denom2 = (v2 - v0) * (v2 - v1)
 
     if abs(denom0) < 1e-12 or abs(denom1) < 1e-12 or abs(denom2) < 1e-12:
-        return first_order_predictor(history[1:], target_voltage)
+        return first_order_predictor(history[-2:], target_voltage)
 
     L0 = ((vt - v1) * (vt - v2)) / denom0
     L1 = ((vt - v0) * (vt - v2)) / denom1
@@ -73,7 +73,7 @@ def second_order_predictor(history, target_voltage):
     max_dphi = np.max(np.abs(guess_psi - sol2['psi']))
     if max_dphi > (3 * VT):
             # Downgrade to 1st order (which will internally downgrade to 0th if it also overshoots)
-        return first_order_predictor(history[1:], target_voltage)
+        return first_order_predictor(history[-2:], target_voltage)
 
 
     dphi = guess_psi - sol2['psi']
