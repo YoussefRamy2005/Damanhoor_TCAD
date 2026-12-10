@@ -40,20 +40,18 @@ class BoundaryManager:
         ni = state.nie[silicon_nodes]
         doping = ( state.contact_node_ND[silicon_nodes] - state.contact_node_NA[silicon_nodes])
 
-        majority = (np.abs(doping) + np.hypot(doping, 2 * ni)) / 2
-        minority = np.divide(ni**2, majority, out=ni.copy(), where=majority > 0)
+        majority = np.maximum((np.abs(doping) + np.hypot(doping, 2 * ni)) / 2, 1e-60)
+        minority = np.maximum(np.divide(ni**2, majority, out=ni.copy(), where=majority > 0), 1e-60)
 
-        for contact in self.ohmic.values():
-            state.phi[np.asarray(contact['nodes'], dtype=int)] = (self._metal_potential(contact, phi_i))
-
+        state.phi[nodes] = 0.0
         state.n[nodes] = state.p[nodes] = 0.0
         state.n[silicon_nodes] = np.where(doping >= 0, majority, minority)
         state.p[silicon_nodes] = np.where(doping >= 0, minority, majority)
 
-        # calculate the contact potential relative to the intrinsic reference, consistent with the carrier concentrations above
-        state.phi[silicon_nodes] = 0.0
+        # Calculate the contact potential relative to the intrinsic reference (workfunction applies to Schottky only)
         doped = doping != 0
-        state.phi[silicon_nodes[doped]] = (np.sign(doping[doped]) * constants.SimState.VT * np.log(majority[doped] / ni[doped]))
+        ni_safe = np.maximum(ni[doped], 1e-300)
+        state.phi[silicon_nodes[doped]] = (np.sign(doping[doped]) * constants.SimState.VT * np.log(majority[doped] / ni_safe))
 
         # store the zero-bias ohmic reference values for dirichlet boundary conditions in solver
         state.ohmic_phi_bnd = state.phi[nodes]

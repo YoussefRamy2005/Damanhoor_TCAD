@@ -112,6 +112,10 @@ class PhysicsManager:
         """Define a contact. Multiple segments sharing a name must share electrical settings."""
         contact_name = name.upper()
         contact_type = type.upper()
+        if contact_type == 'OHMIC' and workfunction is not None:
+            raise ValueError(
+                f"Contact '{contact_name}': workfunction is only supported for 'schottky' contacts."
+            )
         v_surf_n = validate_surface_velocity(name, 'v_surf_n', v_surf_n)
         v_surf_p = validate_surface_velocity(name, 'v_surf_p', v_surf_p)
         v_surf_config = bool(v_surf_config)
