@@ -10,6 +10,7 @@ class PhysicsConfig:
     """
     # Mobility Models
     doping_dependent_mobility: bool = True 
+    temperature_dependent_mobility: bool = True
     field_dependent_mobility: bool = True 
     field_dependent_mobility_quasi: bool = False
     field_dependent_mobility_zak: bool = False

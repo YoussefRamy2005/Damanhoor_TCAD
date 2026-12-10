@@ -67,6 +67,12 @@ M_bpt_ii = 1.0      # M.BPT
 I_crit_ii = 1.0e-12 # A/cm^2 (minimum current floor before E.DIR division)
 E_min_ii = 1.0e3    # V/cm   (minimum effective field floor)
 
+# --- Mobility Constants (Constant Model - ATLAS Table 3-43) ---
+mun_const = 1000.0  # MUN (cm^2/(V*s))
+mup_const = 500.0   # MUP (cm^2/(V*s))
+tmun = 1.5          # TMUN
+tmup = 1.5          # TMUP
+
 # --- Mobility Constants (Arora - ATLAS Table 3-46) ---
 arora_n = {
     'mu1': 88.0,          # MU1N.ARORA (cm^2/Vs)

@@ -232,8 +232,8 @@ class PropertyAssigner:
         total_impurity = N_D + N_A
         
         # Calculate low-field mobility for electrons and holes using the physics engine
-        mu_n = self.physics_engine.get_low_field_mobility(total_impurity, base_props['mu0_n'], 'n')
-        mu_p = self.physics_engine.get_low_field_mobility(total_impurity, base_props['mu0_p'], 'p')
+        mu_n = self.physics_engine.get_low_field_mobility(total_impurity, 'n')
+        mu_p = self.physics_engine.get_low_field_mobility(total_impurity, 'p')
         
         props = {
             'mobility_n': mu_n,

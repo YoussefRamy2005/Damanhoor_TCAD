@@ -15,6 +15,7 @@ from Physics.physical_models.bandgap_temp_dependent import (
 from Physics.physical_models.bandgap_narrowing import calculate_nie_node
 from Physics.physical_models.mobility import (
     calculate_node_Low_Field_mobility,
+    calculate_constant_low_field_mobility,
     calculate_field_dependent_mobility,
     calculate_field_dependent_mobility_quasi,
     calculate_field_dependent_mobility_zak,
@@ -88,7 +89,7 @@ class PhysicsEngine:
 
     def get_base_properties(self, region_name):
         """
-        Returns the undoped default base values (mu0, tau0) for a given region material.
+        Returns the undoped default base lifetime values (tau0) for a given region material.
         Used by the PropertyAssigner for FVM control volume integration before Doping is applied.
         """
         from Mesh.mesh_gen import MaterialDB
@@ -97,13 +98,11 @@ class PhysicsEngine:
         if cat == 'SEMICONDUCTOR':
             # For now, defaults to Silicon. Easily extendable to Ge, SiC, etc.
             return {
-                'mu0_n': silicon.arora_n['mu1'] + silicon.arora_n['mu2'],
-                'mu0_p': silicon.arora_p['mu1'] + silicon.arora_p['mu2'],
                 'tau0_n': silicon.tau_n0,
                 'tau0_p': silicon.tau_p0
             }
         else:
-            return {'mu0_n': 0.0, 'mu0_p': 0.0, 'tau0_n': 0.0, 'tau0_p': 0.0}
+            return {'tau0_n': 0.0, 'tau0_p': 0.0}
         
     def get_nie_node(self, net_doping):
         """
@@ -118,12 +117,16 @@ class PhysicsEngine:
             # If no BGN model is enabled, simply return the base ni
             return self.ni_base
         
-    def get_low_field_mobility(self, total_impurity, mu0, carrier_type='n'):
-        # Pass the integrated mu0 to the model
+    def get_low_field_mobility(self, total_impurity, carrier_type='n'):
+        temp_dep = bool(self.config.temperature_dependent_mobility)
         if self.config.doping_dependent_mobility:
-            return calculate_node_Low_Field_mobility(total_impurity, mu0, carrier_type)
+            return calculate_node_Low_Field_mobility(
+                total_impurity, carrier_type, temperature_dependent=temp_dep
+            )
         else:
-            return mu0
+            return calculate_constant_low_field_mobility(
+                carrier_type, temperature_dependent=temp_dep
+            )
 
     def get_field_dependent_mobility(self, mu_low_field, E_field, carrier_type='n', *, linearize=False):
         # Engine controls Field-Dependent Mobility flag
