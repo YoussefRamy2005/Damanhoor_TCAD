@@ -62,27 +62,66 @@ class NewtonOrchestrator:
         p_curr   = self.state.p
 
 
-        print("\nprev            psi     n      p     psi     n      p  ")
-        print("direct          x      x      x     rhs    rhs    rhs ")
+        has_field_mobility = self.config.has_field_dependent_mobility
+        allow_mob_derivs = has_field_mobility and self.config.linearize_field_mobility
+        skip_deriv_iters = self.config.field_mobility_skip_derivative_iters
+        adaptive_derivs = allow_mob_derivs and self.config.use_adaptive_field_mobility_derivatives
+
+        if self.config.field_dependent_mobility_zak:
+            mob_name = "zak"
+        elif self.config.field_dependent_mobility_quasi:
+            mob_name = "quasi"
+        elif self.config.field_dependent_mobility:
+            mob_name = "efld"
+        else:
+            mob_name = "none"
 
         # Convert absolute tolerances to log10 for the header row
         t_phi_log = np.log10(tol_phi) if tol_phi > 0 else -30.0
         t_n_log   = np.log10(tol_n_var) if tol_n_var > 0 else -30.0
         t_p_log   = np.log10(tol_p_var) if tol_p_var > 0 else -30.0
-        print(f"   i      m {t_phi_log:6.2f}* {t_n_log:6.2f}* {t_p_log:6.2f}*")
-        print("-" * 55)
 
-      
+        print(
+            f"\nNewton settings: mob={mob_name} | lin={'ON' if self.config.linearize_field_mobility else 'OFF'} "
+            f"| skip={skip_deriv_iters} | adaptive={'ON' if adaptive_derivs else 'OFF'} | var={self.solving_variable}"
+        )
+        print("prev            psi      n        p       sf        limit     raw|dln|  mob_d")
+        print(f"   i      m {t_phi_log:6.2f}*  {t_n_log:6.2f}*  {t_p_log:6.2f}*")
+        print("-" * 82)
 
+        def format_sf(val):
+            return f"{val:.3f}" if val >= 0.01 else f"{val:.2e}"
 
-        # var_n_curr , var_p_curr = self.update_solving_variable(phi_curr , n_curr, p_curr)
+        def format_raw_log(val):
+            return f"{val:.2f}" if val < 100.0 else f"{val:.2e}"
 
-        
+        # If adaptive gating is enabled, wait for a calm step before turning derivatives on.
+        adaptive_ready = not adaptive_derivs
+        derivs_disabled_after_overshoot = False
+
         for newton in range(1, max_iter + 1):
-            
+            linearize_transport = (
+                allow_mob_derivs
+                and (newton > skip_deriv_iters)
+                and adaptive_ready
+                and not derivs_disabled_after_overshoot
+            )
+            if linearize_transport:
+                mob_d_status = "ON"
+            elif not has_field_mobility:
+                mob_d_status = "OFF"
+            elif not self.config.linearize_field_mobility:
+                mob_d_status = "OFF(cfg)"
+            elif derivs_disabled_after_overshoot:
+                mob_d_status = "OFF(fb)"
+            elif newton <= skip_deriv_iters:
+                mob_d_status = "OFF(skip)"
+            else:
+                mob_d_status = "OFF(wait)"
+
             # 2. Update Physics first using current variables
             transport_slopes = self.state_dependent_physics.update_all_state_dependent_models(
-                phi_curr, n_curr, p_curr, linearize=True
+                phi_curr, n_curr, p_curr, linearize=linearize_transport
             )
             electron_slopes, hole_slopes = transport_slopes if transport_slopes is not None else (None, None)
             
@@ -104,6 +143,10 @@ class NewtonOrchestrator:
             
             V_sys = np.concatenate([V_psi, V_n, V_p])
             if not (np.isfinite(F_sys).all() and np.isfinite(V_sys).all()):
+                if adaptive_derivs and linearize_transport:
+                    print(f"{newton:4d}      N  RETRY (nonfinite residual/Jacobian) -> mob_d=OFF(fb)")
+                    derivs_disabled_after_overshoot = True
+                    continue
                 print("Newton failed: nonfinite residual or Jacobian.")
                 self.iterations_lim_reached = True
                 break
@@ -116,11 +159,19 @@ class NewtonOrchestrator:
             try:
                 dx = spsolve(J_sys, -F_sys)
             except (RuntimeError, MatrixRankWarning) as e:
+                if adaptive_derivs and linearize_transport:
+                    print(f"{newton:4d}      N  RETRY (factorization error: {e}) -> mob_d=OFF(fb)")
+                    derivs_disabled_after_overshoot = True
+                    continue
                 print(f"Newton failed: Jacobian factorization error: {e}")
                 self.iterations_lim_reached = True
                 break
             
             if not np.isfinite(dx).all():
+                if adaptive_derivs and linearize_transport:
+                    print(f"{newton:4d}      N  RETRY (nonfinite linear solve) -> mob_d=OFF(fb)")
+                    derivs_disabled_after_overshoot = True
+                    continue
                 print("Newton failed: nonfinite linear solve.")
                 self.iterations_lim_reached = True
                 break
@@ -134,22 +185,45 @@ class NewtonOrchestrator:
             # Limit the coupled direction before applying the variable transform.
             max_step = 5.0 * VT
             step_fraction = 1.0
-            if transport_slopes is not None and self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI'):
+            largest_log_step = 0.0
+            limit_reason = "-"
+            if has_field_mobility and self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI'):
                 if self.solving_variable == 'QUASI_FERMI':
                     log_n_step = (dx_phi - dx_var_n) / VT
                     log_p_step = (dx_var_p - dx_phi) / VT
                 else:
                     log_n_step, log_p_step = dx_var_n, dx_var_p
                 semi = self.state.non_oxide_idx
-                largest_log_step = max(np.max(np.abs(log_n_step[semi]), initial=0.0),
-                                       np.max(np.abs(log_p_step[semi]), initial=0.0))
+                max_ln_n = float(np.max(np.abs(log_n_step[semi]), initial=0.0))
+                max_ln_p = float(np.max(np.abs(log_p_step[semi]), initial=0.0))
+                largest_log_step = max(max_ln_n, max_ln_p)
                 max_log_density_step = 2.0  # at most a factor of exp(2) in either density
-                step_fraction = 1.0 / max(1.0, np.max(np.abs(dx_phi)) / max_step,
-                                          largest_log_step / max_log_density_step)
+                phi_ratio = float(np.max(np.abs(dx_phi))) / max_step
+                n_ratio = max_ln_n / max_log_density_step
+                p_ratio = max_ln_p / max_log_density_step
+                max_ratio = max(1.0, phi_ratio, n_ratio, p_ratio)
+                step_fraction = 1.0 / max_ratio
+                if step_fraction < 1.0:
+                    if phi_ratio >= n_ratio and phi_ratio >= p_ratio:
+                        limit_reason = "dphi"
+                    elif n_ratio >= p_ratio:
+                        limit_reason = "dln_n"
+                    else:
+                        limit_reason = "dln_p"
+                if adaptive_derivs and linearize_transport and step_fraction < 1.0:
+                    # Exact mobility derivatives overshot; retry cleanly with lagged Jacobian.
+                    print(
+                        f"{newton:4d}      N  RETRY (overshoot: sf={format_sf(step_fraction)}, "
+                        f"limit={limit_reason}, raw|dln|={format_raw_log(largest_log_step)}) -> mob_d=OFF(fb)"
+                    )
+                    derivs_disabled_after_overshoot = True
+                    continue
                 dx_phi = dx_phi * step_fraction
                 dx_var_n = dx_var_n * step_fraction
                 dx_var_p = dx_var_p * step_fraction
             else:
+                if float(np.max(np.abs(dx_phi))) > max_step:
+                    limit_reason = "clip_phi"
                 dx_phi = np.clip(dx_phi, -max_step, max_step)
 
             phi_new = phi_curr + dx_phi
@@ -215,8 +289,19 @@ class NewtonOrchestrator:
             n_curr =   n_new
             p_curr =   p_new
 
-
-
+            if (
+                adaptive_derivs
+                and not adaptive_ready
+                and not derivs_disabled_after_overshoot
+                and step_fraction == 1.0
+                and err_phi < VT
+                and err_n < 0.1
+                and err_p < 0.1
+                and largest_log_step < 1.0
+            ):
+                adaptive_ready = True
+                if newton >= skip_deriv_iters:
+                    mob_d_status = f"{mob_d_status}->ON"
 
             # --- SILVACO-STYLE ROW LOGGING ---
             def format_silvaco_log(err, tol):
@@ -226,22 +311,18 @@ class NewtonOrchestrator:
                 mark = "*" if err < tol else " "
                 return f"{val:5.1f}{mark}"
 
-            # log_phi = format_silvaco_log(err_phi, tol_phi)
             log_phi = format_silvaco_log(err_phi, tol_phi)
             log_n   = format_silvaco_log(err_n, tol_n_var)
             log_p   = format_silvaco_log(err_p, tol_p_var)
 
-            # Print updates sequentially diagonally (j=1 Poisson, j=2 Electrons, j=3 Holes)
-            print(f"{newton:4d}      N  {log_phi:<7}  {log_n:<7}  {log_p:<7}")
+            print(
+                f"{newton:4d}      N  {log_phi:<7}  {log_n:<7}  {log_p:<7}  "
+                f"{format_sf(step_fraction):<8}  {limit_reason:<8}  {format_raw_log(largest_log_step):<8}  {mob_d_status}"
+            )
 
-
-
-
-
-        
             # 9. Check Convergence
             if step_fraction == 1.0 and err_phi < tol_phi and err_n < tol_n_var and err_p < tol_p_var:
-                print("-" * 55)
+                print("-" * 82)
                 break
                 
             if newton == max_iter:

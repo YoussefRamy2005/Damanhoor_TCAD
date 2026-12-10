@@ -7,8 +7,16 @@ class PhysicsConfig:
     """
     Centralized configuration for physical models.
     """
+    # Mobility Models
     doping_dependent_mobility: bool = True 
     field_dependent_mobility: bool = True 
+    field_dependent_mobility_quasi: bool = False
+    field_dependent_mobility_zak: bool = False
+
+    # Field-Mobility Newton Linearization Controls (apply to all field-mobility models)
+    linearize_field_mobility: bool = True
+    field_mobility_skip_derivative_iters: int = 0
+    field_mobility_adaptive_derivatives: bool | None = None
     
     # Recombination Models
     srh_recombination: bool = False 
@@ -39,3 +47,23 @@ class PhysicsConfig:
             self.carrier_statistics = self.carrier_statistics.strip().lower()
         if self.carrier_statistics not in ("boltzmann", "fermi"):
             raise ValueError("carrier_statistics must be 'boltzmann' or 'fermi'.")
+        if not isinstance(self.field_mobility_skip_derivative_iters, int) or isinstance(self.field_mobility_skip_derivative_iters, bool) or self.field_mobility_skip_derivative_iters < 0:
+            raise ValueError("field_mobility_skip_derivative_iters must be a non-negative integer.")
+        if self.field_mobility_adaptive_derivatives is not None and not isinstance(self.field_mobility_adaptive_derivatives, bool):
+            raise ValueError("field_mobility_adaptive_derivatives must be True, False, or None.")
+
+    @property
+    def has_field_dependent_mobility(self) -> bool:
+        """True if any field-dependent mobility model is enabled."""
+        return bool(
+            self.field_dependent_mobility
+            or self.field_dependent_mobility_quasi
+            or self.field_dependent_mobility_zak
+        )
+
+    @property
+    def use_adaptive_field_mobility_derivatives(self) -> bool:
+        """Resolve adaptive derivative gating (defaults to True for quasi/Zakhleniuk mobility, False otherwise)."""
+        if self.field_mobility_adaptive_derivatives is None:
+            return bool(self.field_dependent_mobility_quasi or self.field_dependent_mobility_zak)
+        return self.field_mobility_adaptive_derivatives

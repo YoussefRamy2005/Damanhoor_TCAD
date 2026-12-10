@@ -151,27 +151,10 @@ class ElectronNewton:
         dFn_dpsi_bottom = np.zeros(N)
         dFn_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (-dB(dpsi_n_y) * state.n[state.Nx:] - dB(-dpsi_n_y) * state.n[:-state.Nx])
 
-        if diffusivity_slopes is not None:
-            dD_x, dD_y = diffusivity_slopes
-            start, end = self.nodes_R, self.nodes_L
-            # Product rule for D times the Scharfetter-Gummel balance.
-            balance_x = B_neg_x[start] * state.n[start] - B_x[start] * state.n[end]
-            balance_y = B_neg_y * state.n[:-state.Nx] - B_y * state.n[state.Nx:]
-            flux_slope_x = self.q * dD_x[start] * balance_x / state.dx[start]
-            flux_slope_y = self.q * dD_y * balance_y / state.dy
-
-            # The flux and the potential drop both reverse at the opposite endpoint.
-            dFn_dpsi_right[start] += flux_slope_x / state.cv_x[start]
-            dFn_dpsi_left[end] += flux_slope_x / state.cv_x[end]
-            dFn_dpsi_top[:-state.Nx] += flux_slope_y / state.cv_y[:-state.Nx]
-            dFn_dpsi_bottom[state.Nx:] += flux_slope_y / state.cv_y[state.Nx:]
-
-        # The derivative w.r.t the local node potential is exactly the negative sum of its outgoing edge dependencies
-        dFn_dpsi_main = -(dFn_dpsi_right + dFn_dpsi_left + dFn_dpsi_top + dFn_dpsi_bottom)
-
         # ========================================================
         # 5. Residual Calculation (F_n)
         # ========================================================
+        # Computed before adding nonlinear dD/dn terms to dFn_dn_*.
         # np.roll wrapping is perfectly safe here because dFn_dn_right and dFn_dn_left are 
         # rigorously zeroed out at the boundaries by horizontal_fix.
         F_n = (dFn_dn_main * state.n +
@@ -179,6 +162,44 @@ class ElectronNewton:
                dFn_dn_left * np.roll(state.n, 1) +
                dFn_dn_top * np.roll(state.n, -state.Nx) +
                dFn_dn_bottom * np.roll(state.n, state.Nx))
+
+        if diffusivity_slopes is not None:
+            start, end = self.nodes_R, self.nodes_L
+            # Product rule for D times the Scharfetter-Gummel balance.
+            balance_x = B_neg_x[start] * state.n[start] - B_x[start] * state.n[end]
+            balance_y = B_neg_y * state.n[:-state.Nx] - B_y * state.n[state.Nx:]
+            coeff_x = self.q * balance_x / state.dx[start]
+            coeff_y = self.q * balance_y / state.dy
+
+            # Potential derivatives: dD/d(phi_end - phi_start)
+            flux_dphi_x = coeff_x * diffusivity_slopes.dD_dphi_x[start]
+            dFn_dpsi_right[start] += flux_dphi_x / state.cv_x[start]
+            dFn_dpsi_left[end] += flux_dphi_x / state.cv_x[end]
+
+            if diffusivity_slopes.dD_dphi_y is not None:
+                flux_dphi_y = coeff_y * diffusivity_slopes.dD_dphi_y
+                dFn_dpsi_top[:-state.Nx] += flux_dphi_y / state.cv_y[:-state.Nx]
+                dFn_dpsi_bottom[state.Nx:] += flux_dphi_y / state.cv_y[state.Nx:]
+
+            # Carrier-density derivatives: dD/dn_start and dD/dn_end (quasi-Fermi mobility)
+            if diffusivity_slopes.dD_dc_start_x is not None:
+                flux_dn_start_x = coeff_x * diffusivity_slopes.dD_dc_start_x[start]
+                flux_dn_end_x = coeff_x * diffusivity_slopes.dD_dc_end_x[start]
+                dFn_dn_main[start] += flux_dn_start_x / state.cv_x[start]
+                dFn_dn_right[start] += flux_dn_end_x / state.cv_x[start]
+                dFn_dn_main[end] -= flux_dn_end_x / state.cv_x[end]
+                dFn_dn_left[end] -= flux_dn_start_x / state.cv_x[end]
+
+            if diffusivity_slopes.dD_dc_start_y is not None:
+                flux_dn_start_y = coeff_y * diffusivity_slopes.dD_dc_start_y
+                flux_dn_end_y = coeff_y * diffusivity_slopes.dD_dc_end_y
+                dFn_dn_main[:-state.Nx] += flux_dn_start_y / state.cv_y[:-state.Nx]
+                dFn_dn_top[:-state.Nx] += flux_dn_end_y / state.cv_y[:-state.Nx]
+                dFn_dn_main[state.Nx:] -= flux_dn_end_y / state.cv_y[state.Nx:]
+                dFn_dn_bottom[state.Nx:] -= flux_dn_start_y / state.cv_y[state.Nx:]
+
+        # The derivative w.r.t the local node potential is exactly the negative sum of its outgoing edge dependencies
+        dFn_dpsi_main = -(dFn_dpsi_right + dFn_dpsi_left + dFn_dpsi_top + dFn_dpsi_bottom)
 
         # ========================================================
         # 6. Recombination Injection

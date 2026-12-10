@@ -27,7 +27,14 @@ if __name__ == "__main__":
     #Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
         doping_dependent_mobility =  True,
-        field_dependent_mobility = True,
+        field_dependent_mobility =False,
+        field_dependent_mobility_quasi=False,
+        field_dependent_mobility_zak= True,
+
+        # Field-Mobility Newton Linearization Controls (apply to all field-mobility models)
+        linearize_field_mobility = True,
+        field_mobility_skip_derivative_iters = 2,
+        field_mobility_adaptive_derivatives = True,
         
         # Recombination Models
         srh_recombination = False,
@@ -207,7 +214,7 @@ if __name__ == "__main__":
     index = -1
     V_last = 0
     final_state_gate_bias = []
-    for VG in [1, 2, 3, 4]:
+    for VG in [2]:
         index += 1
         Gate_bias = sweeper.run_sweep(
             contact_name="gate",
@@ -231,7 +238,9 @@ if __name__ == "__main__":
 
     all_iv_dfs = []
     index = 0
-    for VG in [1, 2, 3, 4]:
+
+    # sweeper.solving_method = 'gummel'o  # Switch to Gummel for the drain sweep
+    for VG in [2]:
 
         sweeper.adapter.contacts['GATE']['voltage'] = VG
 
@@ -286,37 +295,37 @@ if __name__ == "__main__":
 
     # 3. Combine all sweeps into one CSV
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    results_dir = os.path.join(script_dir, "Simulation_results")
+    results_dir = os.path.join(script_dir, "Simulation_results/Basetest/Field Mobility")
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat(all_iv_dfs, ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VGS_FIELD_MOBILITY_FINAL.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VG2_ZAK_FIELD_MOBILITY.csv")
     combined_df.to_csv(csv_path, index=False)
 
 
 
-    # 5. Calculate final spatial currents for heatmap plotting
-    pp = PostProcessor()
-    final_current_data = pp.calculate_currents(final_state_drain_bias)
+    # # 5. Calculate final spatial currents for heatmap plotting
+    # pp = PostProcessor()
+    # final_current_data = pp.calculate_currents(final_state_drain_bias)
 
-    # 6. Save the simulation data for future use
-    # 1. Determine the project root directory.
+    # # 6. Save the simulation data for future use
+    # # 1. Determine the project root directory.
 
-    # Go up one directory level from Examples folder to reach project root.
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    # Go up one directory level from Examples folder to reach project root.
+    # # Go up one directory level from Examples folder to reach project root.
+    # base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # # Go up one directory level from Examples folder to reach project root.
 
-    # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "baraa_tests/MOSFET_basetest_latest.dat")
+    # # 2. Build the complete path to the simulation data file.
+    # data_file = os.path.join(base_dir, "baraa_tests/MOSFET_basetest_latest.dat")
 
-    # 3. Pass the complete file path to the save function.
-    save_simulation(
-        data_file,
-        mesher,
-        sweep_results,
-        voltages,
-        currents
-    )
+    # # 3. Pass the complete file path to the save function.
+    # save_simulation(
+    #     data_file,
+    #     mesher,
+    #     sweep_results,
+    #     voltages,
+    #     currents
+    # )
 
 plt.ioff()
 plt.show()
