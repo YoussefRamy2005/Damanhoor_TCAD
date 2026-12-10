@@ -109,7 +109,9 @@ class PhysicsManager:
     def add_contact(self, name, x_min=None, x_max=None, y_min=None, y_max=None,
                     type='ohmic', tolerance=1e-5, workfunction=None,
                     v_surf_n=None, v_surf_p=None, v_surf_config=False):
-        """Define a contact. Schottky exchange uses the longer axis of its bounds."""
+        """Define a contact. Multiple segments sharing a name must share electrical settings."""
+        contact_name = name.upper()
+        contact_type = type.upper()
         v_surf_n = validate_surface_velocity(name, 'v_surf_n', v_surf_n)
         v_surf_p = validate_surface_velocity(name, 'v_surf_p', v_surf_p)
         
@@ -119,15 +121,34 @@ class PhysicsManager:
         if y_min is None: y_min = min(self.y_lines) 
         if y_max is None: y_max = max(self.y_lines) 
 
+        existing = [c for c in self.contacts if c['name'] == contact_name]
+        voltage = 0.0
+        if existing:
+            ref = existing[0]
+            checks = (
+                ('type', contact_type),
+                ('workfunction', workfunction),
+                ('v_surf_n', v_surf_n),
+                ('v_surf_p', v_surf_p),
+                ('v_surf_config', v_surf_config),
+            )
+            for key, val in checks:
+                if ref.get(key) != val:
+                    raise ValueError(
+                        f"Contact '{contact_name}' already exists with {key}={ref.get(key)!r}; "
+                        f"cannot add segment with {key}={val!r}."
+                    )
+            voltage = ref.get('voltage', 0.0)
+
         self.contacts.append({
-            'name': name.upper(),       
+            'name': contact_name,       
             'x_min': x_min - tolerance,
             'x_max': x_max + tolerance,
             'y_min': y_min - tolerance,
             'y_max': y_max + tolerance,
             'horizontal': (x_max - x_min) >= (y_max - y_min),
-            'voltage': 0.0,
-            'type': type.upper(),
+            'voltage': voltage,
+            'type': contact_type,
             'workfunction': workfunction,
             'v_surf_n': v_surf_n,
             'v_surf_p': v_surf_p,
@@ -139,13 +160,18 @@ class PhysicsManager:
         self.y_lines = self._merge_grid_lines(self.y_lines, [y_min, y_max])
 
     def set_contact_voltage(self, contact_name, voltage):
-        """Append or update the voltage value to an existing contact"""
+        """Update the voltage on all segments belonging to an existing contact."""
+        target = contact_name.upper()
         found = False
         for c in self.contacts:
-            if c['name'] == contact_name.upper(): 
+            if c['name'] == target: 
                 c['voltage'] = voltage
                 found = True
-                break
         
+        if found and getattr(self, 'nodes', None):
+            for node in self.nodes:
+                if node.contact == target:
+                    node.voltage = voltage
+
         if not found:
-            print(f"Warning: Contact '{contact_name.upper()}' not found!")
+            print(f"Warning: Contact '{target}' not found!")
