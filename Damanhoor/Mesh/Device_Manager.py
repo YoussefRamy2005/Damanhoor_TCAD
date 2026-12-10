@@ -2,6 +2,17 @@ from Mesh.mesh_gen import MaterialDB
 from Mesh.mesh_helper import calculate_gaussian_params, get_doping_at, validate_surface_velocity
 
 class PhysicsManager:
+    @staticmethod
+    def _merge_grid_lines(existing_lines, new_points, tol=1e-14):
+        """Merge new grid coordinates without re-rounding existing fine mesh lines."""
+        combined = sorted(float(v) for v in list(existing_lines) + list(new_points))
+        if not combined:
+            return []
+        merged = [combined[0]]
+        for val in combined[1:]:
+            if abs(val - merged[-1]) > tol:
+                merged.append(val)
+        return merged
 
     # ==========================================
     # 1. Dynamic Material Definition
@@ -17,8 +28,8 @@ class PhysicsManager:
         region_name = name.upper()  
         if region_name not in MaterialDB.PROPS:
             raise ValueError(f"⚠️ Warning: Material '{region_name}' is not in '{list(MaterialDB.PROPS.keys())}' Please check your spelling.")  
-        self.x_lines = sorted(list(set([round(x, 6) for x in self.x_lines + [x_min, x_max]])))
-        self.y_lines = sorted(list(set([round(y, 6) for y in self.y_lines + [y_min, y_max]])))
+        self.x_lines = self._merge_grid_lines(self.x_lines, [x_min, x_max])
+        self.y_lines = self._merge_grid_lines(self.y_lines, [y_min, y_max])
 
     # ==========================================
     # 2. Doping Profile Definition
@@ -82,17 +93,15 @@ class PhysicsManager:
         })
         
         # 4. Update Grid Lines
-        self.x_lines = sorted(list(set([round(x, 6) for x in self.x_lines + [x_min, x_max]])))
-        self.y_lines = sorted(list(set([round(y, 6) for y in self.y_lines + [y_min, y_max]])))
+        self.x_lines = self._merge_grid_lines(self.x_lines, [x_min, x_max])
+        self.y_lines = self._merge_grid_lines(self.y_lines, [y_min, y_max])
 
         if is_gaussian and junc is not None:
-            junc_rounded = round(junc, 6)
-            if dir_upper == 'Y' and min(self.y_lines) <= junc_rounded <= max(self.y_lines):
-                if all(abs(y - junc_rounded) > 1e-5 for y in self.y_lines):
-                    self.y_lines = sorted(self.y_lines + [junc_rounded])
-            elif dir_upper == 'X' and min(self.x_lines) <= junc_rounded <= max(self.x_lines):
-                if all(abs(x - junc_rounded) > 1e-5 for x in self.x_lines):
-                    self.x_lines = sorted(self.x_lines + [junc_rounded])
+            junc_val = float(junc)
+            if dir_upper == 'Y' and min(self.y_lines) <= junc_val <= max(self.y_lines):
+                self.y_lines = self._merge_grid_lines(self.y_lines, [junc_val])
+            elif dir_upper == 'X' and min(self.x_lines) <= junc_val <= max(self.x_lines):
+                self.x_lines = self._merge_grid_lines(self.x_lines, [junc_val])
 
     # ==========================================
     # 3. Contacts Definition
@@ -126,8 +135,8 @@ class PhysicsManager:
         })
         
         # Update grid lines to ensure nodes exist precisely at the contact edges
-        self.x_lines = sorted(list(set([round(x, 6) for x in self.x_lines + [x_min, x_max]])))
-        self.y_lines = sorted(list(set([round(y, 6) for y in self.y_lines + [y_min, y_max]])))
+        self.x_lines = self._merge_grid_lines(self.x_lines, [x_min, x_max])
+        self.y_lines = self._merge_grid_lines(self.y_lines, [y_min, y_max])
 
     def set_contact_voltage(self, contact_name, voltage):
         """Append or update the voltage value to an existing contact"""

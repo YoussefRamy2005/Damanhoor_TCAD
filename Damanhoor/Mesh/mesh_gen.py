@@ -181,8 +181,8 @@ class MeshGenerator:
                     contact=contact_name,
                     voltage=contact_voltage, 
                     contact_type=contact_type,
-                    cv_dx=round(cv_dx, 8),
-                    cv_dy=round(cv_dy, 8),
+                    cv_dx=cv_dx,
+                    cv_dy=cv_dy,
                 )
                 self.nodes.append(new_node)
                 node_id += 1
@@ -232,9 +232,9 @@ class MeshGenerator:
                     region=assigned_region,
                     center_x=cx,
                     center_y=cy,
-                    dx=round(dx, 9),
-                    dy=round(dy, 9),
-                    area=round(el_area, 12),
+                    dx=dx,
+                    dy=dy,
+                    area=el_area,
                     N_D=nd_at_centroid,
                     N_A=na_at_centroid,
                     doping=net_doping,
