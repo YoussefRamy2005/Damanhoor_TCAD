@@ -150,9 +150,9 @@ class HoleNewton:
             n=state.n, p=state.p, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p
         )
         
-        F_p += self.q * R
-        dFp_dp_main += self.q * dR_dp
-        dFp_dn_main = self.q * dR_dn
+        F_p += self.q * R * state.semi_fvm_fraction
+        dFp_dp_main += self.q * dR_dp * state.semi_fvm_fraction
+        dFp_dn_main = self.q * dR_dn * state.semi_fvm_fraction
 
 
 

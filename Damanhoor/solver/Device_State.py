@@ -59,7 +59,7 @@ class DeviceState:
         self.contact_node_NA = contact_doping.get('contact_node_NA', self.NA)
 
 
-        self.semi_fvm_fraction = payload['interface_fractions']
+        self.semi_fvm_fraction = np.asarray(payload['interface_fractions'], dtype=float)
 
         # Node Categorization (e.g., isolating the oxide)
         self.all_idx = np.arange(self.N_unk)

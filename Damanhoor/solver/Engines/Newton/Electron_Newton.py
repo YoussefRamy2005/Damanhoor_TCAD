@@ -188,9 +188,9 @@ class ElectronNewton:
         )
         
         # Assuming F_n = Transport + qU
-        F_n += self.q * R
-        dFn_dn_main += self.q * dR_dn
-        dFn_dp_main = self.q * dR_dp
+        F_n += self.q * R * state.semi_fvm_fraction
+        dFn_dn_main += self.q * dR_dn * state.semi_fvm_fraction
+        dFn_dp_main = self.q * dR_dp * state.semi_fvm_fraction
 
 
         # ========================================================

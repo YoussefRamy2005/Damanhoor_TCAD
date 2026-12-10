@@ -35,9 +35,8 @@ class InterfaceHandler:
                     if MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] == 'SEMICONDUCTOR'
                 ]
                 
-                if semi_keys and total_cv_area > 0.0:
-                    semi_cv_area = sum(node.sub_cv[k] for k in semi_keys)
-
+                semi_cv_area = sum(node.sub_cv[k] for k in semi_keys) if semi_keys else 0.0
+                if semi_keys and total_cv_area > 0.0 and semi_cv_area > 0.0:
                     # 2. Calculate the fraction for interface nodes
                     current_semi_fvm_fraction = semi_cv_area / total_cv_area
                     
@@ -57,14 +56,17 @@ class InterfaceHandler:
                         phys_divisor = total_cv_area
                         
                     node.eff_nie = sum(node.nie[k] * node.sub_cv[k] for k in semi_keys) / semi_cv_area
-                    node.eff_tau_n = sum(node.tau_n[k] / node.sub_cv[k] for k in semi_keys) * phys_divisor
-                    node.eff_tau_p = sum(node.tau_p[k] / node.sub_cv[k] for k in semi_keys) * phys_divisor
+                    inv_tau_n = sum(node.sub_cv[k] / node.tau_n[k] for k in semi_keys if node.sub_cv[k] > 0.0 and node.tau_n[k] > 0.0)
+                    inv_tau_p = sum(node.sub_cv[k] / node.tau_p[k] for k in semi_keys if node.sub_cv[k] > 0.0 and node.tau_p[k] > 0.0)
+                    node.eff_tau_n = (semi_cv_area / inv_tau_n) if inv_tau_n > 0.0 else 0.0
+                    node.eff_tau_p = (semi_cv_area / inv_tau_p) if inv_tau_p > 0.0 else 0.0
                     node.eff_mobility_n = sum(node.mobility_n[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
                     node.eff_mobility_p = sum(node.mobility_p[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
                     node.eff_Dn = sum(node.Dn[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
                     node.eff_Dp = sum(node.Dp[k] * node.sub_cv[k] for k in semi_keys) / phys_divisor
                     
                 else:
+                    current_semi_fvm_fraction = 0.0
                     node.eff_N_D = 0.0
                     node.eff_N_A = 0.0
                     node.eff_doping = 0.0
@@ -96,6 +98,7 @@ class InterfaceHandler:
                     node.contact_ND = float(node.N_D)
                     node.contact_NA = float(node.N_A)
                 else:
+                    current_semi_fvm_fraction = 0.0
                     node.eff_N_D = 0.0
                     node.eff_N_A = 0.0
                     node.eff_doping = 0.0
