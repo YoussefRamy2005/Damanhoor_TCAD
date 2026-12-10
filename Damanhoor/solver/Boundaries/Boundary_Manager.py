@@ -120,6 +120,27 @@ class BoundaryManager:
         state.n[fixed_nodes] = state.schottky_n_bnd[fixed]
         state.p[fixed_nodes] = state.schottky_p_bnd[fixed]
 
+        contact_nodes = state.schottky_contact_nodes
+        oxide_nodes = contact_nodes[~state.semiconductor_mask[contact_nodes]]
+        state.n[oxide_nodes] = state.p[oxide_nodes] = 0.0
+
+        active = state.schottky_vsurf_mask
+        active_nodes = state.schottky_vsurf_true_nodes
+        if active_nodes.size:
+            pairs = (
+                ('n', state.n, state.schottky_n_bnd),
+                ('p', state.p, state.schottky_p_bnd),
+            )
+            for name, density, _ in pairs:
+                if not np.all(np.isfinite(density[active_nodes])):
+                    raise ValueError(
+                        f"Non-finite initial guess detected for '{name}' at Schottky exchange nodes."
+                    )
+            for _, density, equilibrium in pairs:
+                non_positive = density[active_nodes] <= 0.0
+                if np.any(non_positive):
+                    density[active_nodes[non_positive]] = equilibrium[active][non_positive]
+
 
 
     def _get_semiconductor_reference(self):
