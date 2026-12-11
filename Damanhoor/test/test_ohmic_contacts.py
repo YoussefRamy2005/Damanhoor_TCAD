@@ -32,8 +32,8 @@ class OhmicContactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "workfunction"):
             mesh.add_contact("Gate", 0.0, 1.0, 0.0, 0.0, type="ohmic", workfunction=4.7)
 
-    def test_cryogenic_ohmic_enforces_1e60_carrier_floor_and_finite_potential(self):
-        # At 30 K with high doping, ni**2 underflows in float64; minority must clamp cleanly at 1e-60.
+    def test_cryogenic_ohmic_enforces_carrier_floor_and_finite_potential(self):
+        # At 30 K with high doping, ni**2 underflows below CARRIER_FLOOR; minority must clamp cleanly.
         constants.SimState.update_temperature(30.0)
         mesh = DeviceMesher()
         mesh.add_x_region(start=0.0, end=1.0, h1=0.25, ratio=1.0)
@@ -57,9 +57,9 @@ class OhmicContactTests(unittest.TestCase):
 
         anode = np.asarray(adapter.contacts["ANODE"]["nodes"], dtype=int)
         self.assertTrue(np.all(np.isfinite(state.phi[anode])))
-        self.assertTrue(np.all(state.n[anode] >= 1e-60))
-        self.assertTrue(np.all(state.p[anode] >= 1e-60))
-        np.testing.assert_array_equal(state.p[anode], 1e-60)
+        self.assertTrue(np.all(state.n[anode] >= constants.CARRIER_FLOOR))
+        self.assertTrue(np.all(state.p[anode] >= constants.CARRIER_FLOOR))
+        np.testing.assert_array_equal(state.p[anode], constants.CARRIER_FLOOR)
 
     def test_ohmic_overlapping_oxide_and_silicon_ignores_payload_workfunction(self):
         mesh = DeviceMesher()

@@ -45,7 +45,7 @@ def calculate_node_diffusion_coefficient(mu_node):
     D = mu_node * current_VT  # D = mu * VT
     return D
 
-CARRIER_FLOOR = 1e-60
+CARRIER_FLOOR = constants.CARRIER_FLOOR
 ZAK_FIELD_EPS = 1.0  # V/cm smoothing floor so sqrt(P) has a finite slope as P -> 0+
 
 

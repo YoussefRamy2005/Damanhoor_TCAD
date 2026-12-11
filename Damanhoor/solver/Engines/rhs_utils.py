@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import numpy as np
+from Physics import constants
 
 DEFAULT_TOL_PHI_RHS = -26.0
 DEFAULT_TOL_CARRIER_RHS = -17.3
@@ -176,8 +177,8 @@ def compute_carrier_x_errors(state, n_curr, p_curr, n_new, p_new, carrier_floor)
     s_idx = state.schottky_vsurf_true_nodes
     if s_idx.size:
         active = state.schottky_vsurf_mask
-        n_scale_s = np.maximum(np.maximum(n_curr[s_idx], state.schottky_n_bnd[active]), 1e-60)
-        p_scale_s = np.maximum(np.maximum(p_curr[s_idx], state.schottky_p_bnd[active]), 1e-60)
+        n_scale_s = np.maximum(np.maximum(n_curr[s_idx], state.schottky_n_bnd[active]), constants.CARRIER_FLOOR)
+        p_scale_s = np.maximum(np.maximum(p_curr[s_idx], state.schottky_p_bnd[active]), constants.CARRIER_FLOOR)
         err_n = max(err_n, float(np.max(np.abs(n_new[s_idx] - n_curr[s_idx]) / n_scale_s)))
         err_p = max(err_p, float(np.max(np.abs(p_new[s_idx] - p_curr[s_idx]) / p_scale_s)))
 

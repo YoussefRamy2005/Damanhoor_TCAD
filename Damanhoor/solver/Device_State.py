@@ -76,8 +76,8 @@ class DeviceState:
         # 3. Dynamic State Variables (Unknowns)
         # ==========================================
         self.phi = np.zeros(self.N_unk)
-        self.n = 1e-60 * np.ones(self.N_unk)
-        self.p = 1e-60 * np.ones(self.N_unk)
+        self.n = constants.CARRIER_FLOOR * np.ones(self.N_unk)
+        self.p = constants.CARRIER_FLOOR * np.ones(self.N_unk)
         self.n[self.oxide_idx] = 0.0
         self.p[self.oxide_idx] = 0.0
 

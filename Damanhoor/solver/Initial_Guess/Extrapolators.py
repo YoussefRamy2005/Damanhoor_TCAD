@@ -86,8 +86,8 @@ def second_order_predictor(history, target_voltage, oxide_idx=None):
 
 
     dphi = guess_psi - sol2['psi']
-    guess_n = np.maximum(sol2['n'] * np.exp(dphi / VT), 1e-60)
-    guess_p = np.maximum(sol2['p'] * np.exp(-dphi / VT), 1e-60)
+    guess_n = np.maximum(sol2['n'] * np.exp(dphi / VT), constants.CARRIER_FLOOR)
+    guess_p = np.maximum(sol2['p'] * np.exp(-dphi / VT), constants.CARRIER_FLOOR)
     _zero_oxide_carriers(guess_n, guess_p, oxide_idx)
 
     return {

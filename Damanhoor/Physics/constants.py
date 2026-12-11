@@ -5,7 +5,12 @@ import math
 # 1. Universal Constants (Never change)
 EPSILON_0 = 8.854187817e-14  # F/cm
 K_B = 8.617e-5               # eV/K
-q = 1.60218e-19                  # C
+q = 1.60218e-19              # C
+
+# Numerical density floor (cm^-3) shared across contacts, solvers, and models.
+# Keeps real minority densities intact under extreme doping/temperature (e.g. 1e22 at 200 K,
+# 1e21 at 77 K) while staying well inside IEEE-754 float64 normal range for c^2 and (1/c)^2.
+CARRIER_FLOOR = 1e-100
 
 # 2. Dynamic Simulation State (Supports Temperature Sweep)
 class SimState:

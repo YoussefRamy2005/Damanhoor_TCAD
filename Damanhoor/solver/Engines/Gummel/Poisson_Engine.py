@@ -121,8 +121,8 @@ class PoissonEngine:
             phi_new = phi_curr + dphi 
 
             phi_curr = phi_new  # update for next iteration
-            n_curr = np.maximum(n_curr * np.exp(dphi / constants.SimState.VT), 1e-60)
-            p_curr = np.maximum(p_curr * np.exp(-dphi / constants.SimState.VT), 1e-60)
+            n_curr = np.maximum(n_curr * np.exp(dphi / constants.SimState.VT), constants.CARRIER_FLOOR)
+            p_curr = np.maximum(p_curr * np.exp(-dphi / constants.SimState.VT), constants.CARRIER_FLOOR)
 
 
             # --- RHS Residual Evaluation ---

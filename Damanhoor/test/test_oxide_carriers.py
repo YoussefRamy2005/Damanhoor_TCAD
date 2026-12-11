@@ -53,8 +53,8 @@ class OxideCarriersTests(unittest.TestCase):
         self.assertGreater(state.oxide_idx.size, 0)
         np.testing.assert_array_equal(state.n[state.oxide_idx], 0.0)
         np.testing.assert_array_equal(state.p[state.oxide_idx], 0.0)
-        np.testing.assert_array_equal(state.n[state.non_oxide_idx], 1e-60)
-        np.testing.assert_array_equal(state.p[state.non_oxide_idx], 1e-60)
+        np.testing.assert_array_equal(state.n[state.non_oxide_idx], constants.CARRIER_FLOOR)
+        np.testing.assert_array_equal(state.p[state.non_oxide_idx], constants.CARRIER_FLOOR)
 
         contaminated = {
             "psi": np.ones(state.N_unk),
