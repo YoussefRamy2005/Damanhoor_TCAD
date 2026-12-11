@@ -99,8 +99,8 @@ class ContinuityEngine:
         recombination_main_diag, recombination_b = self.physics_engine.get_recombination(
             n=n_old, p=p_old, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p, carrier_type='n'
         )           
-        main_diag_n += recombination_main_diag
-        b_n += recombination_b
+        main_diag_n += recombination_main_diag * state.semi_fvm_fraction
+        b_n += recombination_b * state.semi_fvm_fraction
 
 
 
@@ -131,8 +131,7 @@ class ContinuityEngine:
                 Nx=state.Nx, Ny=state.Ny,
             )
 
-            main_diag_n += generation_main_diag
-            b_n += generation_b
+
 
         s_idx = state.schottky_vsurf_true_nodes
         if s_idx.size:
@@ -197,8 +196,8 @@ class ContinuityEngine:
         recombination_main_diag, recombination_b = self.physics_engine.get_recombination(
             n=n_old, p=p_old, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p, carrier_type='p'
         )
-        main_diag_p += recombination_main_diag
-        b_p += recombination_b
+        main_diag_p += recombination_main_diag * state.semi_fvm_fraction
+        b_p += recombination_b * state.semi_fvm_fraction
 
 
 
@@ -229,8 +228,7 @@ class ContinuityEngine:
                 Nx=state.Nx, Ny=state.Ny,
             )
 
-            main_diag_p += generation_main_diag
-            b_p += generation_b
+
 
         # 5b. Schottky Thermionic-Emission Boundary Condition
         s_idx = state.schottky_vsurf_true_nodes

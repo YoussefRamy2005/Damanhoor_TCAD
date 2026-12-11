@@ -41,11 +41,11 @@ if __name__ == "__main__":
         linear_impact_ionization = True,
         
         # Bandgap Temperature Dependence
-        Eg_universal_model_temperature_dependence = False, 
+        Eg_universal_model_temperature_dependence = True, 
         Eg_Passler_model_temperature_dependence = False, 
 
         # Density of States Temperature Dependence
-        DOS_temperature_dependence = False,
+        DOS_temperature_dependence = True,
         
         # Bandgap Narrowing Models
         bgn_KLAASSEN = False,
@@ -78,8 +78,8 @@ if __name__ == "__main__":
     add_silvaco_segment(mesher.add_x_region, 1.0, 1.2, 0.005, 0.05)
     add_silvaco_segment(mesher.add_x_region, 1.2, 2.5, 0.05,  0.1)
     add_silvaco_segment(mesher.add_x_region, 2.5, 3.8, 0.1,   0.05)
-    add_silvaco_segment(mesher.add_x_region, 3.8, 4.0, 0.05,  0.001)
-    add_silvaco_segment(mesher.add_x_region, 4.0, 4.2, 0.001, 0.05)
+    add_silvaco_segment(mesher.add_x_region, 3.8, 4.0, 0.05,  0.005)
+    add_silvaco_segment(mesher.add_x_region, 4.0, 4.2, 0.005, 0.05)
     add_silvaco_segment(mesher.add_x_region, 4.2, 5.0, 0.05,  0.1)
 
     # --- Y-Axis Meshing (Active region y in [0.0, 0.2] refined to 0.008 um at y=0.2) ---
@@ -145,8 +145,8 @@ if __name__ == "__main__":
     Drain_bias = sweeper.run_sweep(
         contact_name="Drain",
         v_start=0,    # Accumulation regime for P-type substrate.
-        v_stop=12,      # Strong inversion regime.
-        num_steps=120,     # Increase the number of steps for smoother convergence.
+        v_stop=6,      # Strong inversion regime.
+        num_steps=60,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,
         cutback_ratio = 2, 
@@ -189,32 +189,32 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat([pd.DataFrame({'Voltage': voltages, 'Current': currents})] , ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_vd12_vg0-6_fixedImpact_6(ratio_mesh_obsidian).csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_vd6_vg0-6_fixedImpact_8(ratio_mesh_same_silvaco).csv")
     combined_df.to_csv(csv_path, index=False)
 
 
-    # 5. Calculate final spatial currents for heatmap plotting
-    pp = PostProcessor()
-    final_current_data = pp.calculate_currents(final_state_drain_bias)
+    # # 5. Calculate final spatial currents for heatmap plotting
+    # pp = PostProcessor()
+    # final_current_data = pp.calculate_currents(final_state_drain_bias)
 
-    # 6. Save the simulation data for future use
-    # 1. Determine the project root directory.
-    # Go up one directory level from Examples folder to reach project root.
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    # Go up one directory level from Examples folder to reach project root.
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # # 6. Save the simulation data for future use
+    # # 1. Determine the project root directory.
+    # # Go up one directory level from Examples folder to reach project root.
+    # base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # # Go up one directory level from Examples folder to reach project root.
+    # base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-    # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "MOSFET_impact_bgd_fixedImpact_bgd_bgd.dat")
+    # # 2. Build the complete path to the simulation data file.
+    # data_file = os.path.join(base_dir, "MOSFET_impact_bgd_fixedImpact_bgd_bgd.dat")
 
-    # 3. Pass the complete file path to the save function.
-    save_simulation(
-        data_file,
-        mesher,
-        sweep_results,
-        voltages,
-        currents
-    )
+    # # 3. Pass the complete file path to the save function.
+    # save_simulation(
+    #     data_file,
+    #     mesher,
+    #     sweep_results,
+    #     voltages,
+    #     currents
+    # )
 
 plt.ioff()
 plt.show()
