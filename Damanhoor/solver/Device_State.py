@@ -72,6 +72,27 @@ class DeviceState:
         self.oxide_idx = np.flatnonzero(~self.semiconductor_mask)
         self.non_oxide_idx = np.flatnonzero(self.semiconductor_mask)
 
+        # Element semiconductor mask & per-edge semiconductor FVM fractions
+        # (used to identify active semiconductor sub-CVs and revert interface current scaling)
+        elem_semi = payload['physics'].get('elem_semi')
+        if elem_semi is not None:
+            self.elem_semi = np.asarray(elem_semi, dtype=bool)
+        elif self.Ny > 1 and self.Nx > 1:
+            semi_2d = self.semiconductor_mask.reshape((self.Ny, self.Nx))
+            self.elem_semi = (
+                semi_2d[:-1, :-1] & semi_2d[:-1, 1:] & semi_2d[1:, :-1] & semi_2d[1:, 1:]
+            )
+        else:
+            self.elem_semi = np.empty((max(0, self.Ny - 1), max(0, self.Nx - 1)), dtype=bool)
+
+        edge_semi_x = payload['physics'].get('edge_semi_frac_x')
+        edge_semi_y = payload['physics'].get('edge_semi_frac_y')
+        if edge_semi_x is not None and edge_semi_y is not None:
+            self.edge_semi_frac_x = np.asarray(edge_semi_x, dtype=float)
+            self.edge_semi_frac_y = np.asarray(edge_semi_y, dtype=float)
+        else:
+            self.edge_semi_frac_x, self.edge_semi_frac_y = self._infer_edge_semi_fractions()
+
         # ==========================================
         # 3. Dynamic State Variables (Unknowns)
         # ==========================================
@@ -110,6 +131,59 @@ class DeviceState:
     @property
     def schottky_vsurf_false_nodes(self):
         return self.schottky_nodes[~self.schottky_vsurf_mask]
+
+    def _infer_edge_semi_fractions(self):
+        """Fallback computation of per-edge semiconductor FVM fractions from elem_semi."""
+        frac_x = np.zeros(max(0, self.N_unk - 1), dtype=float)
+        frac_y = np.zeros(max(0, self.N_unk - self.Nx), dtype=float)
+
+        if self.Ny <= 1:
+            if self.Nx > 1:
+                frac_x[:] = (self.semiconductor_mask[:-1] & self.semiconductor_mask[1:]).astype(float)
+            return frac_x, frac_y
+
+        if self.Nx <= 1:
+            return frac_x, frac_y
+
+        dx_1d = np.diff(self.x)
+        dy_1d = np.diff(self.y)
+        elem_semi = self.elem_semi.astype(float)
+
+        # Horizontal edges (j, i) -> (j, i+1), j in 0..Ny-1, i in 0..Nx-2
+        for j in range(self.Ny):
+            semi_w = np.zeros(self.Nx - 1, dtype=float)
+            tot_w = np.zeros(self.Nx - 1, dtype=float)
+            if j > 0:
+                w = 0.5 * dy_1d[j - 1]
+                tot_w += w
+                semi_w += w * elem_semi[j - 1, :]
+            if j < self.Ny - 1:
+                w = 0.5 * dy_1d[j]
+                tot_w += w
+                semi_w += w * elem_semi[j, :]
+            start = j * self.Nx
+            frac_x[start:start + self.Nx - 1] = np.divide(
+                semi_w, tot_w, out=np.zeros_like(semi_w), where=tot_w > 0.0
+            )
+
+        # Vertical edges (j, i) -> (j+1, i), j in 0..Ny-2, i in 0..Nx-1
+        for i in range(self.Nx):
+            semi_w = np.zeros(self.Ny - 1, dtype=float)
+            tot_w = np.zeros(self.Ny - 1, dtype=float)
+            if i > 0:
+                w = 0.5 * dx_1d[i - 1]
+                tot_w += w
+                semi_w += w * elem_semi[:, i - 1]
+            if i < self.Nx - 1:
+                w = 0.5 * dx_1d[i]
+                tot_w += w
+                semi_w += w * elem_semi[:, i]
+            idx_y = np.arange(self.Ny - 1) * self.Nx + i
+            frac_y[idx_y] = np.divide(
+                semi_w, tot_w, out=np.zeros_like(semi_w), where=tot_w > 0.0
+            )
+
+        return frac_x, frac_y
 
 
     def load_initial_guess(self, guess_data):

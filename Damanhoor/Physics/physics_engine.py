@@ -22,7 +22,8 @@ from Physics.physical_models.mobility import (
 )
 
 from Physics.physical_models.generation import (
-    calculate_impact_ionization
+    calculate_impact_ionization,
+    calculate_impact_ionization_newton,
 )
 
 from Physics.physical_models.recombination import (
@@ -243,6 +244,11 @@ class PhysicsEngine:
         dx=None,
         dy=None,
         contact_nodes=None,
+        elem_semi=None,
+        edge_semi_frac_x=None,
+        edge_semi_frac_y=None,
+        Nx=None,
+        Ny=None,
     ):
         # Engine controls which Generation models are added to the matrices
         main_diag = np.zeros_like(n, dtype=float)
@@ -261,11 +267,33 @@ class PhysicsEngine:
                 dx=dx,
                 dy=dy,
                 contact_nodes=contact_nodes,
+                elem_semi=elem_semi,
+                edge_semi_frac_x=edge_semi_frac_x,
+                edge_semi_frac_y=edge_semi_frac_y,
+                Nx=Nx,
+                Ny=Ny,
             )
             main_diag += diag_gen
             b_vec += b_gen
 
         return main_diag, b_vec
+
+    def get_newton_generation(self, state, electron_slopes=None, hole_slopes=None):
+        """
+        Computes coupled Newton impact ionization generation (q * G) and its
+        exact 5-point-stencil analytical derivatives w.r.t. (phi, n, p).
+        Returns None when impact ionization is disabled.
+        """
+        if not self.config.linear_impact_ionization:
+            return None
+
+        contact_nodes = np.concatenate([state.ohmic_nodes, state.schottky_vsurf_false_nodes])
+        return calculate_impact_ionization_newton(
+            state,
+            electron_slopes=electron_slopes,
+            hole_slopes=hole_slopes,
+            contact_nodes=contact_nodes,
+        )
 
     def get_newton_recombination(self, n, p, nie, tau_n, tau_p):
         """

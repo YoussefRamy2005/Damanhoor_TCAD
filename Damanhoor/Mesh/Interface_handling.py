@@ -151,6 +151,7 @@ class InterfaceHandler:
                 ]
                 if semi_keys and total_edge_cv > 0.0:
                     semi_edge_cv = sum(edge.sub_cv[k] for k in semi_keys)
+                    edge.semi_fvm_fraction = semi_edge_cv / total_edge_cv
                     
                     categories = {MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category'] for reg in edge.edge_material.values()}
                     if 'OXIDE' in categories:
@@ -163,6 +164,7 @@ class InterfaceHandler:
                     edge.eff_Dn = sum(edge.edge_Dn[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
                     edge.eff_Dp = sum(edge.edge_Dp[k] * edge.sub_cv[k] for k in semi_keys) / phys_divisor
                 else:
+                    edge.semi_fvm_fraction = 0.0
                     edge.eff_mobility_n = 0.0
                     edge.eff_mobility_p = 0.0
                     edge.eff_Dn = 0.0
@@ -190,6 +192,7 @@ class InterfaceHandler:
             else:
                 cat = MaterialDB.PROPS.get(edge.edge_material, {'category': 'UNKNOWN'})['category']
                 if cat == 'SEMICONDUCTOR':
+                    edge.semi_fvm_fraction = 1.0
                     edge.eff_mobility_n = float(edge.edge_mobility_n)
                     edge.eff_mobility_p = float(edge.edge_mobility_p)
                     edge.eff_Dn = float(edge.edge_Dn)
@@ -198,6 +201,7 @@ class InterfaceHandler:
                     edge.fvm_mu_n1, edge.fvm_mu_n2 = edge.eff_mobility_n, 0.0
                     edge.fvm_mu_p1, edge.fvm_mu_p2 = edge.eff_mobility_p, 0.0
                 else:
+                    edge.semi_fvm_fraction = 0.0
                     edge.eff_mobility_n = 0.0
                     edge.eff_mobility_p = 0.0
                     edge.eff_Dn = 0.0

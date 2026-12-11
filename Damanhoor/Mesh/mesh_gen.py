@@ -144,6 +144,7 @@ class Edge:
     fvm_mu_n2: float = 0.0
     fvm_mu_p1: float = 0.0
     fvm_mu_p2: float = 0.0
+    semi_fvm_fraction: float = 1.0
     #########################
 
 class MeshGenerator:

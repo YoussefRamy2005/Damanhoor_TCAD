@@ -27,6 +27,7 @@ class PhysicsConfig:
 
     # Generation Models
     linear_impact_ionization: bool = False
+    impact_ionization_warmup_iters: int = 3
     
     # Bandgap Temperature Dependence
     Eg_universal_model_temperature_dependence: bool = True 
@@ -49,6 +50,8 @@ class PhysicsConfig:
             raise ValueError("carrier_statistics must be 'boltzmann' or 'fermi'.")
         if not isinstance(self.field_mobility_skip_derivative_iters, int) or isinstance(self.field_mobility_skip_derivative_iters, bool) or self.field_mobility_skip_derivative_iters < 0:
             raise ValueError("field_mobility_skip_derivative_iters must be a non-negative integer.")
+        if not isinstance(self.impact_ionization_warmup_iters, int) or isinstance(self.impact_ionization_warmup_iters, bool) or self.impact_ionization_warmup_iters < 0:
+            raise ValueError("impact_ionization_warmup_iters must be a non-negative integer.")
         if self.field_mobility_adaptive_derivatives is not None and not isinstance(self.field_mobility_adaptive_derivatives, bool):
             raise ValueError("field_mobility_adaptive_derivatives must be True, False, or None.")
 

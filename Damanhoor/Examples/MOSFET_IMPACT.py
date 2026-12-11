@@ -62,34 +62,31 @@ if __name__ == "__main__":
 
 
     # =========================================================
-    # 1. Spatial Grid
+    # 1. Spatial Grid (Silvaco-Matched Geometric Grading)
     # =========================================================
-    # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
-    # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
-    
-    # # Negative Y region for the Oxide, positive Y for Silicon
-    # mesher.add_y_region(start=-0.01, end=0.0, h1=0.001, ratio=1.0) # Ultra-fine oxide mesh
-    # mesher.add_y_region(start=0.0, end=1.5, h1=0.01, ratio=1.3)    # Substrate
-    # # mesher.add_y_region(start=0.0, end=1.5, h1=0.005, ratio=1.0, method='erfc', center=0, h_max=0.5, encroach=3.0)
-    # 1. Source region: Pulls the mesh towards the junction at x = 1.0
-    mesher.add_x_region(start=0.0, end=1.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
-    
-    # 2. Channel (Left Half): Pulls the mesh towards the junction at x = 1.0
-    mesher.add_x_region(start=1.0, end=2.5, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
-    
-    # 3. Channel (Right Half): Pulls the mesh towards the junction at x = 4.0
-    mesher.add_x_region(start=2.5, end=4.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
-    
-    # 4. Drain region: Pulls the mesh towards the junction at x = 4.0
-    mesher.add_x_region(start=4.0, end=5.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
-    
-    # --- Y-Axis Meshing ---
-    # Negative Y region for the Oxide (Ultra-fine uniform mesh is usually sufficient here)
-    mesher.add_y_region(start=-0.05, end=0.0, h1=0.001, ratio=1.0) 
-    
-    # Silicon Substrate: Dense at the Oxide-Silicon interface (center=0.0)
-    # h1 is extremely small (0.001) to resolve the quantum/inversion layer, relaxing to h_max=0.2 in deep bulk.
-    mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
+    def add_silvaco_segment(axis_fn, start, end, h_start, h_end):
+        width = end - start
+        if abs(h_start - h_end) < 1e-12:
+            axis_fn(start=start, end=end, h1=h_start, ratio=1.0)
+        else:
+            ratio = (width - h_start) / (width - h_end)
+            axis_fn(start=start, end=end, h1=h_start, ratio=ratio)
+
+    # --- X-Axis Meshing (Drain junction x=4.0 refined to 0.001 um) ---
+    add_silvaco_segment(mesher.add_x_region, 0.0, 0.8, 0.1,   0.05)
+    add_silvaco_segment(mesher.add_x_region, 0.8, 1.0, 0.05,  0.005)
+    add_silvaco_segment(mesher.add_x_region, 1.0, 1.2, 0.005, 0.05)
+    add_silvaco_segment(mesher.add_x_region, 1.2, 2.5, 0.05,  0.1)
+    add_silvaco_segment(mesher.add_x_region, 2.5, 3.8, 0.1,   0.05)
+    add_silvaco_segment(mesher.add_x_region, 3.8, 4.0, 0.05,  0.001)
+    add_silvaco_segment(mesher.add_x_region, 4.0, 4.2, 0.001, 0.05)
+    add_silvaco_segment(mesher.add_x_region, 4.2, 5.0, 0.05,  0.1)
+
+    # --- Y-Axis Meshing (Active region y in [0.0, 0.2] refined to 0.008 um at y=0.2) ---
+    add_silvaco_segment(mesher.add_y_region, -0.05, 0.0, 0.002, 0.001)
+    add_silvaco_segment(mesher.add_y_region,  0.0,  0.2, 0.001, 0.008)
+    add_silvaco_segment(mesher.add_y_region,  0.2,  0.5, 0.008, 0.05)
+    add_silvaco_segment(mesher.add_y_region,  0.5,  1.5, 0.05,  0.15)
 
     # =========================================================
     # 2. Add Material Regions
@@ -142,14 +139,14 @@ if __name__ == "__main__":
     adapter = TCADDataAdapter(mesher_obj=mesher)
 
     # Instantiate the Sweep class and pass the Adapter and solver class (make sure DCSweep is imported above)
-    sweeper = DCSweep(adapter=adapter, solving_method='gummel', physics_engine = physics_engine)
+    sweeper = DCSweep(adapter=adapter, solving_method='newton', physics_engine = physics_engine)
 
 
     Drain_bias = sweeper.run_sweep(
         contact_name="Drain",
         v_start=0,    # Accumulation regime for P-type substrate.
         v_stop=12,      # Strong inversion regime.
-        num_steps=160,     # Increase the number of steps for smoother convergence.
+        num_steps=120,     # Increase the number of steps for smoother convergence.
         max_steps = 201,
         cutback_config = True,
         cutback_ratio = 2, 
@@ -192,7 +189,7 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat([pd.DataFrame({'Voltage': voltages, 'Current': currents})] , ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_batata_fixedImpact.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_vd12_vg0-6_fixedImpact_6(ratio_mesh_obsidian).csv")
     combined_df.to_csv(csv_path, index=False)
 
 
@@ -208,7 +205,7 @@ if __name__ == "__main__":
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "MOSFET_impact_bgd_fixedImpact.dat")
+    data_file = os.path.join(base_dir, "MOSFET_impact_bgd_fixedImpact_bgd_bgd.dat")
 
     # 3. Pass the complete file path to the save function.
     save_simulation(

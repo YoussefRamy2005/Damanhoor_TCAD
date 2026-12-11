@@ -61,6 +61,9 @@ class TCADDataAdapter:
         self.fvm_mu_n2_y =  np.zeros(self.N_unk-self.Nx)
         self.fvm_mu_p1_y =  np.zeros(self.N_unk-self.Nx)
         self.fvm_mu_p2_y =  np.zeros(self.N_unk-self.Nx)
+        self.edge_semi_frac_x = np.zeros(self.N_unk - 1)
+        self.edge_semi_frac_y = np.zeros(self.N_unk - self.Nx)
+        self.elem_semi = self._extract_element_semiconductor_mask()
 
         self.contact_node_ND =      np.zeros(self.N_unk)
         self.contact_node_NA =      np.zeros(self.N_unk)
@@ -93,8 +96,23 @@ class TCADDataAdapter:
         """Re-maps node and edge physical properties after a physics or temperature update."""
         if hasattr(self.mesher_obj, 'semi_fvm_fraction'):
             self.semi_fvm_fraction = self.mesher_obj.semi_fvm_fraction
+        self.elem_semi = self._extract_element_semiconductor_mask()
         self._map_nodes_to_vectors()
         self._edge_diffusibility_epsilon_handling()
+
+    def _extract_element_semiconductor_mask(self):
+        """Returns a (Ny-1, Nx-1) boolean mask marking semiconductor elements."""
+        if self.Ny <= 1 or self.Nx <= 1 or not getattr(self.mesher_obj, 'elements', None):
+            return np.empty((max(0, self.Ny - 1), max(0, self.Nx - 1)), dtype=bool)
+        elem_semi = np.zeros((self.Ny - 1, self.Nx - 1), dtype=bool)
+        nx_el = self.Nx - 1
+        for el in self.mesher_obj.elements:
+            ej = el.id // nx_el
+            ei = el.id % nx_el
+            elem_semi[ej, ei] = (
+                MaterialDB.PROPS.get(el.region, {}).get('category') == 'SEMICONDUCTOR'
+            )
+        return elem_semi
 
     def reset_contacts(self, default_voltages=None):
         """Resets all contact voltages to 0.0 V, or to provided per-contact defaults."""
@@ -193,6 +211,7 @@ class TCADDataAdapter:
                 self.fvm_mu_n2_x[idx1] = edge.fvm_mu_n2
                 self.fvm_mu_p1_x[idx1] = edge.fvm_mu_p1
                 self.fvm_mu_p2_x[idx1] = edge.fvm_mu_p2
+                self.edge_semi_frac_x[idx1] = getattr(edge, 'semi_fvm_fraction', 1.0)
                 counter_x+=1
             else:
                 # Map to Y-direction staggered arrays
@@ -205,6 +224,7 @@ class TCADDataAdapter:
                 self.fvm_mu_n2_y[idx1] = edge.fvm_mu_n2
                 self.fvm_mu_p1_y[idx1] = edge.fvm_mu_p1
                 self.fvm_mu_p2_y[idx1] = edge.fvm_mu_p2
+                self.edge_semi_frac_y[idx1] = getattr(edge, 'semi_fvm_fraction', 1.0)
                 counter_y+=1
 
         # print("Nx: %d Ny: %d Nunk: %d counter_x = %d counter_y = %d", self.Nx, self.Ny, self.N_unk, counter_x , counter_y)
@@ -332,7 +352,10 @@ class TCADDataAdapter:
                 'Dp_x' :        self.Dp_x,
                 'Dp_y' :        self.Dp_y,
                 'eps_x':        self.eps_x,
-                'eps_y':        self.eps_y
+                'eps_y':        self.eps_y,
+                'edge_semi_frac_x': self.edge_semi_frac_x,
+                'edge_semi_frac_y': self.edge_semi_frac_y,
+                'elem_semi':        self.elem_semi,
             },
             'contact_boundary_conditions': {
                 'contact_node_ND': self.contact_node_ND,

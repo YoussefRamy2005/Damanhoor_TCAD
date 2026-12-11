@@ -37,19 +37,19 @@ class HoleNewton:
     def _setup_matrix_coordinates(self, state):
         I_row = 3 * self.nodes + self.ROW_OFFSET
         self.I_cached = np.concatenate([
-            I_row, I_row, I_row,                            # Main block:          dF_dpsi,         dF_dn,         dF_dp 
-            I_row[self.nodes_R], I_row[self.nodes_R],       # Right connections:   dF_dpsi_right,   dF_dp_right
-            I_row[self.nodes_L], I_row[self.nodes_L],       # Left connections:    dF_dpsi_left,    dF_dp_left
-            I_row[self.nodes_T], I_row[self.nodes_T],       # Top connections:     dF_dpsi_top,     dF_dp_top 
-            I_row[self.nodes_B], I_row[self.nodes_B]        # Bottom connections:  dF_dpsi_bottom,  dF_dp_bottom 
+            I_row, I_row, I_row,                                           # Main block:          dF_dpsi,         dF_dn,         dF_dp 
+            I_row[self.nodes_R], I_row[self.nodes_R], I_row[self.nodes_R], # Right connections:   dF_dpsi_right,   dF_dn_right,   dF_dp_right
+            I_row[self.nodes_L], I_row[self.nodes_L], I_row[self.nodes_L], # Left connections:    dF_dpsi_left,    dF_dn_left,    dF_dp_left
+            I_row[self.nodes_T], I_row[self.nodes_T], I_row[self.nodes_T], # Top connections:     dF_dpsi_top,     dF_dn_top,     dF_dp_top 
+            I_row[self.nodes_B], I_row[self.nodes_B], I_row[self.nodes_B], # Bottom connections:  dF_dpsi_bottom,  dF_dn_bottom,  dF_dp_bottom 
         ])
 
         self.J_cached = np.concatenate([
             3 * self.nodes,                     3 * self.nodes + 1,                 3 * self.nodes + 2,
-            3 * (self.nodes_R + 1),             3 * (self.nodes_R + 1) + 2,                                 # Notice +2 for Hole column
-            3 * (self.nodes_L - 1),             3 * (self.nodes_L - 1) + 2,
-            3 * (self.nodes_T + state.Nx),      3 * (self.nodes_T + state.Nx) + 2,
-            3 * (self.nodes_B - state.Nx),      3 * (self.nodes_B - state.Nx) + 2
+            3 * (self.nodes_R + 1),             3 * (self.nodes_R + 1) + 1,         3 * (self.nodes_R + 1) + 2,
+            3 * (self.nodes_L - 1),             3 * (self.nodes_L - 1) + 1,         3 * (self.nodes_L - 1) + 2,
+            3 * (self.nodes_T + state.Nx),      3 * (self.nodes_T + state.Nx) + 1,  3 * (self.nodes_T + state.Nx) + 2,
+            3 * (self.nodes_B - state.Nx),      3 * (self.nodes_B - state.Nx) + 1,  3 * (self.nodes_B - state.Nx) + 2,
         ])
 
     def _setup_boundary_and_oxide_masks(self, state):
@@ -72,7 +72,7 @@ class HoleNewton:
 
 
 
-    def compute_equation(self, state, diffusivity_slopes=None):
+    def compute_equation(self, state, diffusivity_slopes=None, electron_diffusivity_slopes=None, impact_data=None):
         N = state.N_unk
         VT = constants.SimState.VT
 
@@ -179,30 +179,39 @@ class HoleNewton:
 
 
         # ========================================================
-        # 6. Generation Injection
+        # 6. Generation Injection (Analytical Impact Ionization)
         # ========================================================
+        dFp_dn_right = np.zeros(N)
+        dFp_dn_left = np.zeros(N)
+        dFp_dn_top = np.zeros(N)
+        dFp_dn_bottom = np.zeros(N)
 
-        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
-        Jn_edge_x = current_dict['Jn_x']
-        Jn_edge_y = current_dict['Jn_y']
-        Jp_edge_x = current_dict['Jp_x']
-        Jp_edge_y = current_dict['Jp_y']
+        if impact_data is None and self.physics_engine.config.linear_impact_ionization:
+            impact_data = self.physics_engine.get_newton_generation(
+                state,
+                electron_slopes=electron_diffusivity_slopes,
+                hole_slopes=diffusivity_slopes,
+            )
 
-        E_edge_x = -dpsi_x * VT / state.dx
-        E_edge_x[horizontal_fix] = 0.0
-        E_edge_y = -dpsi_y * VT / state.dy
+        if impact_data is not None:
+            F_p -= impact_data.G
+            dFp_dpsi_main -= impact_data.dG_dphi_main
+            dFp_dpsi_right -= impact_data.dG_dphi_right
+            dFp_dpsi_left -= impact_data.dG_dphi_left
+            dFp_dpsi_top -= impact_data.dG_dphi_top
+            dFp_dpsi_bottom -= impact_data.dG_dphi_bottom
 
+            dFp_dn_main -= impact_data.dG_dn_main
+            dFp_dn_right -= impact_data.dG_dn_right
+            dFp_dn_left -= impact_data.dG_dn_left
+            dFp_dn_top -= impact_data.dG_dn_top
+            dFp_dn_bottom -= impact_data.dG_dn_bottom
 
-        generation_main_diag, generation_b = self.physics_engine.get_generation(
-            n = state.n, p = state.p, 
-            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
-            Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
-            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y,
-            dx=state.dx, dy=state.dy,
-            contact_nodes=state.ohmic_nodes,
-        )
-
-        F_p -= generation_b
+            dFp_dp_main -= impact_data.dG_dp_main
+            dFp_dp_right -= impact_data.dG_dp_right
+            dFp_dp_left -= impact_data.dG_dp_left
+            dFp_dp_top -= impact_data.dG_dp_top
+            dFp_dp_bottom -= impact_data.dG_dp_bottom
 
         # # 6b. Schottky Thermionic-Emission Boundary Condition
         # if len(getattr(state, 'schottky_nodes', ())) > 0:
@@ -227,10 +236,10 @@ class HoleNewton:
             #     dp_dpsi = -state.nie * np.exp(-state.phi / VT) / VT
                 
             dFp_dpsi_main += dFp_dp_main * dp_dpsi + dFp_dn_main * dn_dpsi
-            dFp_dpsi_right += dFp_dp_right * np.roll(dp_dpsi, -1)
-            dFp_dpsi_left += dFp_dp_left * np.roll(dp_dpsi, 1)
-            dFp_dpsi_top += dFp_dp_top * np.roll(dp_dpsi, -state.Nx)
-            dFp_dpsi_bottom += dFp_dp_bottom * np.roll(dp_dpsi, state.Nx)
+            dFp_dpsi_right += dFp_dp_right * np.roll(dp_dpsi, -1) + dFp_dn_right * np.roll(dn_dpsi, -1)
+            dFp_dpsi_left += dFp_dp_left * np.roll(dp_dpsi, 1) + dFp_dn_left * np.roll(dn_dpsi, 1)
+            dFp_dpsi_top += dFp_dp_top * np.roll(dp_dpsi, -state.Nx) + dFp_dn_top * np.roll(dn_dpsi, -state.Nx)
+            dFp_dpsi_bottom += dFp_dp_bottom * np.roll(dp_dpsi, state.Nx) + dFp_dn_bottom * np.roll(dn_dpsi, state.Nx)
 
         if self.solving_variable == 'LOGARITHMIC':
             dFp_dp_main *= state.p
@@ -239,6 +248,10 @@ class HoleNewton:
             dFp_dp_top    *= np.roll(state.p, -state.Nx)
             dFp_dp_bottom    *= np.roll(state.p, state.Nx)
             dFp_dn_main *= state.n
+            dFp_dn_right    *= np.roll(state.n, -1)
+            dFp_dn_left     *= np.roll(state.n, 1)
+            dFp_dn_top      *= np.roll(state.n, -state.Nx)
+            dFp_dn_bottom   *= np.roll(state.n, state.Nx)
             
         elif self.solving_variable == 'QUASI_FERMI':
             # Note the positive sign for holes compared to electrons
@@ -248,6 +261,10 @@ class HoleNewton:
             dFp_dp_top    *= (np.roll(state.p, -state.Nx) / VT)
             dFp_dp_bottom    *= (np.roll(state.p, state.Nx) / VT)
             dFp_dn_main *= (-state.n / VT)
+            dFp_dn_right    *= (-np.roll(state.n, -1) / VT)
+            dFp_dn_left     *= (-np.roll(state.n, 1) / VT)
+            dFp_dn_top      *= (-np.roll(state.n, -state.Nx) / VT)
+            dFp_dn_bottom   *= (-np.roll(state.n, state.Nx) / VT)
 
         elif self.solving_variable == 'SLOTBOOM':
             dn_du = state.nie * np.exp(state.phi / VT)
@@ -259,14 +276,18 @@ class HoleNewton:
             dFp_dp_top    *= np.roll(dp_dv, -state.Nx)
             dFp_dp_bottom    *= np.roll(dp_dv, state.Nx)
             dFp_dn_main *= dn_du
+            dFp_dn_right    *= np.roll(dn_du, -1)
+            dFp_dn_left     *= np.roll(dn_du, 1)
+            dFp_dn_top      *= np.roll(dn_du, -state.Nx)
+            dFp_dn_bottom   *= np.roll(dn_du, state.Nx)
 
         # 8. Concatenate 
         V_loc = np.concatenate([
             dFp_dpsi_main,                  dFp_dn_main,                    dFp_dp_main,
-            dFp_dpsi_right[self.nodes_R],   dFp_dp_right[self.nodes_R],
-            dFp_dpsi_left[self.nodes_L],    dFp_dp_left[self.nodes_L],
-            dFp_dpsi_top[self.nodes_T],     dFp_dp_top[self.nodes_T],
-            dFp_dpsi_bottom[self.nodes_B],  dFp_dp_bottom[self.nodes_B]
+            dFp_dpsi_right[self.nodes_R],   dFp_dn_right[self.nodes_R],     dFp_dp_right[self.nodes_R],
+            dFp_dpsi_left[self.nodes_L],    dFp_dn_left[self.nodes_L],      dFp_dp_left[self.nodes_L],
+            dFp_dpsi_top[self.nodes_T],     dFp_dn_top[self.nodes_T],       dFp_dp_top[self.nodes_T],
+            dFp_dpsi_bottom[self.nodes_B],  dFp_dn_bottom[self.nodes_B],    dFp_dp_bottom[self.nodes_B],
         ])
 
         # 9. Apply Boolean Masks
