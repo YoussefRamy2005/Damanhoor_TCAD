@@ -189,7 +189,7 @@ if __name__ == "__main__":
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat([pd.DataFrame({'Voltage': voltages, 'Current': currents})] , ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_vd6_vg0-6_fixedImpact_8(ratio_mesh_same_silvaco).csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_vd6_vg0-6_BIBO.csv")
     combined_df.to_csv(csv_path, index=False)
 
 

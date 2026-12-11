@@ -140,6 +140,32 @@ class NewtonOrchestratorTests(unittest.TestCase):
         np.testing.assert_array_equal(state2.n, n_before)
         np.testing.assert_array_equal(state2.p, p_before)
 
+    def test_quasi_fermi_preserves_density_on_large_clipped_phi_step(self):
+        # Rigid shift dx_phi = dx_var_n = dx_var_p = 50 V means d_ln_n = d_ln_p = 0;
+        # clipping dx_phi to 5*VT must NOT leak into exp((dx_phi - dx_var_n) / VT).
+        adapter, physics, state, boundaries = self._build_diode(linear_impact_ionization=False)
+        n_before = state.n.copy()
+        p_before = state.p.copy()
+
+        newton = NewtonOrchestrator(state, physics, "quasi_fermi", adapter)
+        dx_rigid = np.full(3 * state.N_unk, 50.0, dtype=float)
+        zero_step = np.zeros(3 * state.N_unk, dtype=float)
+        calls = 0
+
+        def rigid_then_converge(A, b):
+            nonlocal calls
+            calls += 1
+            return dx_rigid if calls == 1 else zero_step
+
+        buf = StringIO()
+        with patch("solver.Engines.Newton.Newton_Orchestrator.spsolve", side_effect=rigid_then_converge):
+            with redirect_stdout(buf):
+                newton.solve_newton_loop(max_iter=3, tol_phi=1e-6, tol_n_var=1e-6, tol_p_var=1e-6)
+
+        self.assertNotIn("nonfinite trial state", buf.getvalue())
+        np.testing.assert_allclose(state.n, n_before, rtol=1e-12, atol=1e-30)
+        np.testing.assert_allclose(state.p, p_before, rtol=1e-12, atol=1e-30)
+
 
 if __name__ == "__main__":
     unittest.main()

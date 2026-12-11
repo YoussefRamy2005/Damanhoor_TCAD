@@ -264,11 +264,11 @@ class NewtonOrchestrator:
                     dx_var_n = dx_var_n * step_fraction
                     dx_var_p = dx_var_p * step_fraction
                 else:
-                    if orig_impact_enabled and self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI'):
+                    if self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI'):
                         # Compute raw log-density steps BEFORE clipping dx_phi so that
-                        # quasi-Fermi shifts (dx_phi - dx_var_n) stay consistent with charge
-                        # neutrality when dx_phi is clipped.
-                        max_log_elem = 5.0
+                        # quasi-Fermi shifts (dx_phi_raw - dx_var_n) stay consistent with
+                        # charge neutrality when dx_phi is clipped, regardless of II state.
+                        max_log_elem = 5.0 if orig_impact_enabled else 8.0
                         semi = self.state.non_oxide_idx
                         if self.solving_variable == 'QUASI_FERMI':
                             log_n_raw = (dx_phi - dx_var_n) / VT
@@ -310,16 +310,16 @@ class NewtonOrchestrator:
                     p_new = p_curr + dx_var_p
                     
                 elif self.solving_variable == 'LOGARITHMIC':
-                    n_new = n_curr * np.exp(dx_var_n)
-                    p_new = p_curr * np.exp(dx_var_p)
+                    n_new = np.maximum(n_curr * np.exp(dx_var_n), 1e-100)
+                    p_new = np.maximum(p_curr * np.exp(dx_var_p), 1e-100)
                     
                 elif self.solving_variable == 'QUASI_FERMI':
                     # dx_var_n and dx_var_p represent Delta phi_n and Delta phi_p in Volts
                     # dx_phi represents Delta psi in Volts
                     
                     # Direct exponential update bypassing logarithmic back-calculation
-                    n_new = n_curr * np.exp((dx_phi - dx_var_n) / VT)
-                    p_new = p_curr * np.exp((dx_var_p - dx_phi) / VT)
+                    n_new = np.maximum(n_curr * np.exp((dx_phi - dx_var_n) / VT), 1e-100)
+                    p_new = np.maximum(p_curr * np.exp((dx_var_p - dx_phi) / VT), 1e-100)
                     
                 elif self.solving_variable == 'SLOTBOOM':
                     # dx_var_n and dx_var_p represent the additive linear steps Delta Phi_n and Delta Phi_p
