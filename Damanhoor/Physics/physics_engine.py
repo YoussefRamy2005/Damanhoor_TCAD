@@ -29,10 +29,11 @@ from Physics.physical_models.generation import (
 from Physics.physical_models.recombination import (
     calculate_Auger_recombination_newton,
     calculate_SRH_recombination_newton,
-    calculate_tau_node, 
-    calculate_srh_recombination,
+    calculate_auger_recombination,
     calculate_direct_recombination,
-    calculate_SRH_recombination_newton,
+    calculate_direct_recombination_newton,
+    calculate_srh_recombination,
+    calculate_tau_node,
 )
 
 class PhysicsEngine:
@@ -231,9 +232,9 @@ class PhysicsEngine:
         return 0.0, 0.0
         
     def get_recombination(self, n, p, nie, tau_n, tau_p, carrier_type='n'):
-        # Engine controls which Recombination models are added to the matrices
-        main_diag = np.zeros_like(n)
-        b_vec = np.zeros_like(n)
+        # Engine controls which Recombination models are added to the matrices (unscaled particle-rate units)
+        main_diag = np.zeros_like(n, dtype=float)
+        b_vec = np.zeros_like(n, dtype=float)
 
         # InterfaceHandler already folds surface recombination into tau_n/tau_p (ATLAS Eq. 3-421/3-422);
         # elif only runs when bulk SRH is off so bulk nodes with tau == 0 stay inactive.
@@ -254,7 +255,9 @@ class PhysicsEngine:
             b_vec += b_dir
 
         if self.config.auger_recombination:
-            raise ValueError("Auger Recombination isn't supported in linear carrier solvers.")
+            diag_aug, b_aug = calculate_auger_recombination(n, p, nie, carrier_type)
+            main_diag += diag_aug
+            b_vec += b_aug
 
         return main_diag, b_vec
 
@@ -299,11 +302,11 @@ class PhysicsEngine:
     def get_newton_recombination(self, n, p, nie, tau_n, tau_p):
         """
         Engine controls which Recombination models are added to the Newton Jacobian.
-        Returns total R, dR/dn, and dR/dp.
+        Returns total unscaled R (cm^-3/s), dR/dn (s^-1), and dR/dp (s^-1).
         """
-        R_tot = np.zeros_like(n)
-        dR_dn_tot = np.zeros_like(n)
-        dR_dp_tot = np.zeros_like(p)
+        R_tot = np.zeros_like(n, dtype=float)
+        dR_dn_tot = np.zeros_like(n, dtype=float)
+        dR_dp_tot = np.zeros_like(p, dtype=float)
 
         # 1. SRH Recombination
         # InterfaceHandler already folds surface recombination into tau_n/tau_p (ATLAS Eq. 3-421/3-422);
@@ -321,7 +324,14 @@ class PhysicsEngine:
                 dR_dn_tot += np.where(active, dRsrh_dn, 0.0)
                 dR_dp_tot += np.where(active, dRsrh_dp, 0.0)
 
-        # 2. auger Recombination
+        # 2. Direct Recombination
+        if self.config.direct_recombination:
+            R_dir, dRdir_dn, dRdir_dp = calculate_direct_recombination_newton(n, p, nie)
+            R_tot += R_dir
+            dR_dn_tot += dRdir_dn
+            dR_dp_tot += dRdir_dp
+
+        # 3. Auger Recombination
         if self.config.auger_recombination:
             R_aug, dRaug_dn, dRaug_dp = calculate_Auger_recombination_newton(n, p, nie)
             R_tot += R_aug
