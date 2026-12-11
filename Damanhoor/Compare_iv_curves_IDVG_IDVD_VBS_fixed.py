@@ -16,7 +16,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 # User settings (also overridable from the command line).
-log_plot = False
+log_plot = True  # log-scale y-axis for current
 sweep_mode = "auto"  # auto, idvd, idvg, idvb, generic
 current_unit = "A/um"  # assumption for files WITHOUT a declared current unit
 # Optional per-file overrides for ambiguous datasets, e.g.:
