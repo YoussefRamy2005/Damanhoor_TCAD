@@ -84,6 +84,11 @@ class DeviceState:
         # ==========================================
         # 4. Boundary Conditions
         # ==========================================
+        self.contact_voltages = {
+            name.upper(): float(contact.get('voltage', 0.0))
+            for name, contact in payload.get('contacts', {}).items()
+        }
+
         # Contact values are in the same order as the corresponding node IDs.
         self.ohmic_nodes = np.array([], dtype=int)
         self.ohmic_phi_bnd = np.array([], dtype=float)
