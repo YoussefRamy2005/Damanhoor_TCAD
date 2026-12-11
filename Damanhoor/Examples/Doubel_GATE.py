@@ -99,8 +99,8 @@ if __name__ == "__main__":
     # =========================================================
     mesher.add_contact("Source",   x_min=0.0,  x_max=0.0,  y_min=0.0,   y_max=3.0,   type='ohmic')
     mesher.add_contact("Drain",    x_min=12.0, x_max=12.0, y_min=0.0,   y_max=3.0,   type='ohmic')
-    mesher.add_contact("Gate_Top", x_min=1.0,  x_max=11.0, y_min=-0.05, y_max=-0.05, type='ohmic')
-    mesher.add_contact("Gate_Bot", x_min=1.0,  x_max=11.0, y_min=3.05,  y_max=3.05,  type='ohmic')
+    mesher.add_contact("Gate",     x_min=1.0,  x_max=11.0, y_min=-0.05, y_max=-0.05, type='ohmic')
+    mesher.add_contact("Gate",     x_min=1.0,  x_max=11.0, y_min=3.05,  y_max=3.05,  type='ohmic')
 
     # =========================================================
     # 5. Generate Mesh Data
@@ -137,9 +137,9 @@ if __name__ == "__main__":
 
     final_state_drain_bias = Drain_bias[-1]['state_data']
 
-    # Stage 2A: Ramp Gate_Top from 0 V to -2 V in 60 steps
-    # Gate_top_neg = sweeper.run_sweep(
-    #     contact_name="gate_top",
+    # Stage 2 (Optional): Ramp tied Gate (Top + Bottom) from 0 V to -2 V in 60 steps
+    # Gate_neg = sweeper.run_sweep(
+    #     contact_name="gate",
     #     v_start=0,
     #     v_stop=-2,
     #     num_steps=60,
@@ -151,27 +151,11 @@ if __name__ == "__main__":
     #     solving_variable='slotboom',
     #     ext_initial_guess=final_state_drain_bias
     # )
-    # final_state_gate_top_neg = Gate_top_neg[-1]['state_data']
+    # final_state_gate_neg = Gate_neg[-1]['state_data']
 
-    # Stage 2B: Ramp Gate_Bot from 0 V to -2 V in 60 steps
-    # Gate_bot_neg = sweeper.run_sweep(
-    #     contact_name="gate_bot",
-    #     v_start=0,
-    #     v_stop=-2,
-    #     num_steps=60,
-    #     max_steps=201,
-    #     cutback_config=True,
-    #     cutback_ratio=2,
-    #     max_cutback=4,
-    #     guess_strategy='ZERO_ORDER',
-    #     solving_variable='slotboom',
-    #     ext_initial_guess=final_state_gate_top_neg
-    # )
-    # final_state_gate_bot_neg = Gate_bot_neg[-1]['state_data']
-
-    # Stage 3A: Sweep Gate_Top from -2 V to 4 V in 120 steps (Gate_Bot = -2 V)
-    Gate_top_bias = sweeper.run_sweep(
-        contact_name="gate_top",
+    # Stage 3: Sweep tied Gate (Top + Bottom together) from 0 V to 4 V in 120 steps
+    Gate_bias = sweeper.run_sweep(
+        contact_name="gate",
         v_start=0,
         v_stop=4,
         num_steps=120,
@@ -183,25 +167,9 @@ if __name__ == "__main__":
         solving_variable='quasi_fermi',
         ext_initial_guess=final_state_drain_bias
     )
-    final_state_gate_top_bias = Gate_top_bias[-1]['state_data']
-
-    # Stage 3B: Sweep Gate_Bot from -2 V to 4 V in 120 steps (Gate_Top = 4 V)
-    Gate_bot_bias = sweeper.run_sweep(
-        contact_name="gate_bot",
-        v_start=0,
-        v_stop=4,
-        num_steps=120,
-        max_steps=201,
-        cutback_config=True,
-        cutback_ratio=2,
-        max_cutback=4,
-        guess_strategy='ZERO_ORDER',
-        solving_variable='quasi_fermi',
-        ext_initial_guess=final_state_gate_top_bias
-    )
 
     # Extract I-V Data for plotting
-    voltages, currents = sweeper.extract_iv_data(Gate_bot_bias, 'Drain')
+    voltages, currents = sweeper.extract_iv_data(Gate_bias, 'Drain')
     script_dir = os.path.dirname(os.path.abspath(__file__))
 
     results_dir = os.path.join(script_dir, "Dr_Wael_results")
@@ -210,8 +178,8 @@ if __name__ == "__main__":
     csv_path = os.path.join(results_dir, "DG_MOSFET_Vd01_temp.csv")
     pd.DataFrame({'Gate Voltage': voltages, 'Drain Current': currents}).to_csv(csv_path, index=False)
 
-    final_state_gate_bias = Gate_bot_bias[-1]['state_data']
-    sweep_results = Gate_bot_bias
+    final_state_gate_bias = Gate_bias[-1]['state_data']
+    sweep_results = Gate_bias
 
     # Calculate final spatial currents for heatmap plotting
     pp = PostProcessor()

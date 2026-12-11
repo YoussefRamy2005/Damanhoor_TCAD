@@ -35,6 +35,29 @@ class ContinuityEngine:
             b[idx] = RHS
         return A_lil.tocsr(), b
 
+    def _compute_generation(self, state, phi_new, n_old, p_old, psi_x, psi_y, horizontal_fix, VT):
+        """Compute generation matrix/RHS contributions on the current (phi_new, n_old, p_old) iterate."""
+        current_dict = self.Current_Density_Engine.calculate_edge_currents(
+            state, phi=phi_new, n=n_old, p=p_old
+        )
+        E_edge_x = -psi_x * VT / state.dx
+        E_edge_x[horizontal_fix] = 0.0
+        E_edge_y = -psi_y * VT / state.dy
+
+        return self.physics_engine.get_generation(
+            n=n_old,
+            p=p_old,
+            E_edge_x=E_edge_x,
+            E_edge_y=E_edge_y,
+            Jn_edge_x=current_dict['Jn_x'],
+            Jn_edge_y=current_dict['Jn_y'],
+            Jp_edge_x=current_dict['Jp_x'],
+            Jp_edge_y=current_dict['Jp_y'],
+            dx=state.dx,
+            dy=state.dy,
+            contact_nodes=state.ohmic_nodes,
+        )
+
     def solve_electrons(self, state, phi_new, n_old, p_old):
         """Assembles and solves the electron continuity equation."""
         VT = constants.SimState.VT
@@ -76,28 +99,13 @@ class ContinuityEngine:
         recombination_main_diag, recombination_b = self.physics_engine.get_recombination(
             n=n_old, p=p_old, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p, carrier_type='n'
         )           
-        main_diag_n += recombination_main_diag
-        b_n += recombination_b
+        main_diag_n += recombination_main_diag * state.semi_fvm_fraction
+        b_n += recombination_b * state.semi_fvm_fraction
 
 
 
-        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
-        Jn_edge_x = current_dict['Jn_x']
-        Jn_edge_y = current_dict['Jn_y']
-        Jp_edge_x = current_dict['Jp_x']
-        Jp_edge_y = current_dict['Jp_y']
-
-        E_edge_x = -psi_x * VT / state.dx
-        E_edge_x[horizontal_fix] = 0.0
-        E_edge_y = -psi_y * VT / state.dy
-
-        generation_main_diag, generation_b = self.physics_engine.get_generation(
-            n = n_old, p = p_old, 
-            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
-            Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
-            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y,
-            dx=state.dx, dy=state.dy,
-            contact_nodes=state.ohmic_nodes,
+        generation_main_diag, generation_b = self._compute_generation(
+            state, phi_new, n_old, p_old, psi_x, psi_y, horizontal_fix, VT
         )
 
         main_diag_n += generation_main_diag
@@ -166,29 +174,13 @@ class ContinuityEngine:
         recombination_main_diag, recombination_b = self.physics_engine.get_recombination(
             n=n_old, p=p_old, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p, carrier_type='p'
         )
-        main_diag_p += recombination_main_diag
-        b_p += recombination_b
+        main_diag_p += recombination_main_diag * state.semi_fvm_fraction
+        b_p += recombination_b * state.semi_fvm_fraction
 
 
 
-        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
-        Jn_edge_x = current_dict['Jn_x']
-        Jn_edge_y = current_dict['Jn_y']
-        Jp_edge_x = current_dict['Jp_x']
-        Jp_edge_y = current_dict['Jp_y']
-
-        E_edge_x = -psi_x * VT / state.dx
-        E_edge_x[horizontal_fix] = 0.0
-        E_edge_y = -psi_y * VT / state.dy
-
-
-        generation_main_diag, generation_b = self.physics_engine.get_generation(
-            n = n_old, p = p_old, 
-            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
-            Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
-            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y,
-            dx=state.dx, dy=state.dy,
-            contact_nodes=state.ohmic_nodes,
+        generation_main_diag, generation_b = self._compute_generation(
+            state, phi_new, n_old, p_old, psi_x, psi_y, horizontal_fix, VT
         )
 
         main_diag_p += generation_main_diag

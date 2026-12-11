@@ -3,10 +3,10 @@
 from Physics import constants
 from Physics.materials import silicon
 import numpy as np
-def calculate_node_Low_Field_mobility(total_impurity, mu0=None, carrier_type='n'):
+def calculate_node_Low_Field_mobility(total_impurity, carrier_type='n', temperature_dependent=True):
     """
     Calculate the low-field mobility for a given doping concentration using the Arora model.
-    Takes 'mu0' (the integrated max/base mobility) as an argument.
+    When temperature_dependent is False, evaluates Arora at the 300 K reference temperature.
     """
     if carrier_type == 'n':
         params = silicon.arora_n
@@ -14,12 +14,26 @@ def calculate_node_Low_Field_mobility(total_impurity, mu0=None, carrier_type='n'
         params = silicon.arora_p
     else:
         raise ValueError("carrier_type must be 'n' or 'p'")
-    t_ratio = constants.SimState.T / 300.0
+    t_ratio = (constants.SimState.T / 300.0) if temperature_dependent else 1.0
     mu1_T = params['mu1'] * (t_ratio ** params['alpha'])
     mu2_T = params['mu2'] * (t_ratio ** params['beta'])
     N_crit_T = params['N_crit'] * (t_ratio ** params['gamma'])
     mu = mu1_T + mu2_T / (1.0 + (abs(total_impurity) / N_crit_T))
     return mu
+
+
+def calculate_constant_low_field_mobility(carrier_type='n', temperature_dependent=True):
+    """
+    Calculate doping-independent low-field mobility (Silvaco ATLAS Eqs. 3-215 and 3-216, Table 3-43).
+    When temperature_dependent is False, returns the fixed 300 K MUN/MUP values.
+    """
+    t_ratio = (constants.SimState.T / 300.0) if temperature_dependent else 1.0
+    if carrier_type == 'n':
+        return silicon.mun_const * (t_ratio ** (-silicon.tmun))
+    elif carrier_type == 'p':
+        return silicon.mup_const * (t_ratio ** (-silicon.tmup))
+    else:
+        raise ValueError("carrier_type must be 'n' or 'p'")
 
 
 def calculate_node_diffusion_coefficient(mu_node):

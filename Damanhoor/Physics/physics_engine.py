@@ -15,6 +15,7 @@ from Physics.physical_models.bandgap_temp_dependent import (
 from Physics.physical_models.bandgap_narrowing import calculate_nie_node
 from Physics.physical_models.mobility import (
     calculate_node_Low_Field_mobility,
+    calculate_constant_low_field_mobility,
     calculate_field_dependent_mobility,
     calculate_field_dependent_mobility_quasi,
     calculate_field_dependent_mobility_zak,
@@ -46,6 +47,12 @@ class PhysicsEngine:
             
         self.update_temperature_dependent_parameters()
 
+    @staticmethod
+    def _calculate_temperature_dependent_dos(temp):
+        """Return temperature-scaled (Nc, Nv) in cm^-3 at lattice temperature `temp` (K)."""
+        dos_scale = (temp / 300.0) ** 1.5
+        return silicon.Nc_300 * dos_scale, silicon.Nv_300 * dos_scale
+
     def update_temperature_dependent_parameters(self):
         current_temp = constants.SimState.T
         
@@ -58,8 +65,7 @@ class PhysicsEngine:
             self.Eg = silicon.Eg_300
             
         if self.config.DOS_temperature_dependence:
-            self.Nc = silicon.Nc_300 * ((current_temp / 300.0) ** 1.5)
-            self.Nv = silicon.Nv_300 * ((current_temp / 300.0) ** 1.5)
+            self.Nc, self.Nv = self._calculate_temperature_dependent_dos(current_temp)
         else:
             self.Nc = silicon.Nc_300
             self.Nv = silicon.Nv_300
@@ -81,14 +87,18 @@ class PhysicsEngine:
         """
         T = constants.SimState.T
         q = constants.q
-        v_sn = (silicon.A_richardson_n * (T ** 2)) / (q * self.Nc)
-        v_sp = (silicon.A_richardson_p * (T ** 2)) / (q * self.Nv)
+        if self.config.DOS_temperature_dependence:
+            Nc, Nv = self.Nc, self.Nv
+        else:
+            Nc, Nv = self._calculate_temperature_dependent_dos(T)
+        v_sn = (silicon.A_richardson_n * (T ** 2)) / (q * Nc)
+        v_sp = (silicon.A_richardson_p * (T ** 2)) / (q * Nv)
         return v_sn, v_sp
 
 
     def get_base_properties(self, region_name):
         """
-        Returns the undoped default base values (mu0, tau0) for a given region material.
+        Returns the undoped default base lifetime values (tau0) for a given region material.
         Used by the PropertyAssigner for FVM control volume integration before Doping is applied.
         """
         from Mesh.mesh_gen import MaterialDB
@@ -97,13 +107,11 @@ class PhysicsEngine:
         if cat == 'SEMICONDUCTOR':
             # For now, defaults to Silicon. Easily extendable to Ge, SiC, etc.
             return {
-                'mu0_n': silicon.arora_n['mu1'] + silicon.arora_n['mu2'],
-                'mu0_p': silicon.arora_p['mu1'] + silicon.arora_p['mu2'],
                 'tau0_n': silicon.tau_n0,
                 'tau0_p': silicon.tau_p0
             }
         else:
-            return {'mu0_n': 0.0, 'mu0_p': 0.0, 'tau0_n': 0.0, 'tau0_p': 0.0}
+            return {'tau0_n': 0.0, 'tau0_p': 0.0}
         
     def get_nie_node(self, net_doping):
         """
@@ -118,12 +126,16 @@ class PhysicsEngine:
             # If no BGN model is enabled, simply return the base ni
             return self.ni_base
         
-    def get_low_field_mobility(self, total_impurity, mu0, carrier_type='n'):
-        # Pass the integrated mu0 to the model
+    def get_low_field_mobility(self, total_impurity, carrier_type='n'):
+        temp_dep = bool(self.config.temperature_dependent_mobility)
         if self.config.doping_dependent_mobility:
-            return calculate_node_Low_Field_mobility(total_impurity, mu0, carrier_type)
+            return calculate_node_Low_Field_mobility(
+                total_impurity, carrier_type, temperature_dependent=temp_dep
+            )
         else:
-            return mu0
+            return calculate_constant_low_field_mobility(
+                carrier_type, temperature_dependent=temp_dep
+            )
 
     def get_field_dependent_mobility(self, mu_low_field, E_field, carrier_type='n', *, linearize=False):
         # Engine controls Field-Dependent Mobility flag
@@ -208,16 +220,33 @@ class PhysicsEngine:
             return calculate_tau_node(total_impurity, tau0_n, tau0_p)
         else:
             return tau0_n, tau0_p
+
+    def get_surface_recombination_velocities(self):
+        """Returns (Sn, Sp) in cm/s when surface recombination is enabled, else (0.0, 0.0)."""
+        if self.config.surface_recombination:
+            sn = silicon.Sn_surface if self.config.Sn_surface is None else self.config.Sn_surface
+            sp = silicon.Sp_surface if self.config.Sp_surface is None else self.config.Sp_surface
+            # print(f"Using surface recombination velocities: Sn = {sn:.2e} cm/s, Sp = {sp:.2e} cm/s")
+            return float(sn), float(sp)
+        return 0.0, 0.0
         
     def get_recombination(self, n, p, nie, tau_n, tau_p, carrier_type='n'):
         # Engine controls which Recombination models are added to the matrices
         main_diag = np.zeros_like(n)
         b_vec = np.zeros_like(n)
 
+        # InterfaceHandler already folds surface recombination into tau_n/tau_p (ATLAS Eq. 3-421/3-422);
+        # elif only runs when bulk SRH is off so bulk nodes with tau == 0 stay inactive.
         if self.config.con_srh_recombination or self.config.srh_recombination:
             diag_srh, b_srh = calculate_srh_recombination(n, p, nie, tau_n, tau_p, carrier_type)
             main_diag += diag_srh
             b_vec += b_srh
+        elif self.config.surface_recombination:
+            active = (tau_n > 0.0) & (tau_p > 0.0)
+            if np.any(active):
+                diag_srh, b_srh = calculate_srh_recombination(n, p, nie, tau_n, tau_p, carrier_type)
+                main_diag += np.where(active, diag_srh, 0.0)
+                b_vec += np.where(active, b_srh, 0.0)
 
         if self.config.direct_recombination:
             diag_dir, b_dir = calculate_direct_recombination(n, p, nie, carrier_type)
@@ -277,11 +306,20 @@ class PhysicsEngine:
         dR_dp_tot = np.zeros_like(p)
 
         # 1. SRH Recombination
+        # InterfaceHandler already folds surface recombination into tau_n/tau_p (ATLAS Eq. 3-421/3-422);
+        # elif only runs when bulk SRH is off so bulk nodes with tau == 0 stay inactive.
         if self.config.con_srh_recombination or self.config.srh_recombination:
             R_srh, dRsrh_dn, dRsrh_dp = calculate_SRH_recombination_newton(n, p, nie, tau_n, tau_p)
             R_tot += R_srh
             dR_dn_tot += dRsrh_dn
             dR_dp_tot += dRsrh_dp
+        elif self.config.surface_recombination:
+            active = (tau_n > 0.0) & (tau_p > 0.0)
+            if np.any(active):
+                R_srh, dRsrh_dn, dRsrh_dp = calculate_SRH_recombination_newton(n, p, nie, tau_n, tau_p)
+                R_tot += np.where(active, R_srh, 0.0)
+                dR_dn_tot += np.where(active, dRsrh_dn, 0.0)
+                dR_dp_tot += np.where(active, dRsrh_dp, 0.0)
 
         # 2. auger Recombination
         if self.config.auger_recombination:

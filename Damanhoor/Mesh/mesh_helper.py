@@ -115,7 +115,9 @@ def calculate_gaussian_params(peak_conc, bulk_conc, char, junc, ratio_lat, direc
             raise ValueError("Direction must be 'X' or 'Y'")
 
         if char is not None:
-            char_length = char
+            char_length = float(char)
+            if not math.isfinite(char_length) or char_length <= 0.0:
+                raise ValueError(f"char ({char}) must be a finite positive length.")
         elif junc is not None:
             if bulk_conc is None or bulk_conc <= 0:
                 raise ValueError("bulk_conc must be positive (or present in background doping) when specifying 'junc'.")
@@ -127,15 +129,24 @@ def calculate_gaussian_params(peak_conc, bulk_conc, char, junc, ratio_lat, direc
             elif junc < box_min:
                 dist = box_min - junc
             else:
-                print(f"Warning: junc={junc} lies inside plateau [{box_min}, {box_max}]; using junc directly.")
-                dist = junc
+                raise ValueError(
+                    f"junc={junc} cannot lie inside the constant-concentration plateau [{box_min}, {box_max}]; "
+                    f"specify junc strictly outside the box (junc < {box_min} or junc > {box_max})."
+                )
 
             char_length = dist / math.sqrt(math.log(peak_conc / bulk_conc))
         else:
             char_length = 0.05  # Default safe value
 
         # Lateral characteristic length: use lat_char if given, else CL = RL * OCL (ATLAS Eq. 22-4)
-        cl = lat_char if lat_char is not None else (char_length * ratio_lat)
+        if lat_char is not None:
+            cl = float(lat_char)
+            if not math.isfinite(cl) or cl < 0.0:
+                raise ValueError(f"lat_char ({lat_char}) must be finite and non-negative.")
+        else:
+            if not math.isfinite(float(ratio_lat)) or ratio_lat < 0.0:
+                raise ValueError(f"ratio_lat ({ratio_lat}) must be finite and non-negative.")
+            cl = char_length * ratio_lat
 
         # determine x_char and y_char based on the specified direction and lateral ratio
         if dir_upper == 'Y':

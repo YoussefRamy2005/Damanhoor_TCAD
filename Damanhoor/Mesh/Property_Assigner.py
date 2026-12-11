@@ -4,6 +4,7 @@ class PropertyAssigner:
     def __init__(self, mesh, physics_engine):
         self.mesh = mesh
         self.physics_engine = physics_engine
+        self.mesh.physics_engine = physics_engine
 
     def categorize_mesh(self):
         interface_set = set()
@@ -22,11 +23,10 @@ class PropertyAssigner:
                 boundary_set.add(edge.node1)
                 boundary_set.add(edge.node2)
                 self.mesh.Outer_boundary_edges.append(edge)
-            else:
-                if edge.is_interface:
-                    interface_set.add(edge.node1)
-                    interface_set.add(edge.node2)
-                    self.mesh.interface_edges.append(edge)
+            if edge.is_interface:
+                interface_set.add(edge.node1)
+                interface_set.add(edge.node2)
+                self.mesh.interface_edges.append(edge)
 
         self.mesh.Outer_boundary_nodes = sorted(list(set(boundary_set)))
         self.mesh.interface_nodes = sorted(list(set(interface_set)))
@@ -42,6 +42,8 @@ class PropertyAssigner:
         # 1. Determine neighboring nodes
         for node in nodes:
             node.neighbour_nodes.clear()
+            node.sub_cv.clear()
+            node.surface_interface_length = 0.0
         for edge in edges:
             self.mesh.nodes[edge.node1].neighbour_nodes.append(edge.node2)
             self.mesh.nodes[edge.node2].neighbour_nodes.append(edge.node1)
@@ -188,7 +190,31 @@ class PropertyAssigner:
                 edge.edge_Dn = phys_props['Dn']
                 edge.edge_Dp = phys_props['Dp']
 
+        self._assign_surface_interface_lengths()
         return nodes, edges
+
+    def _assign_surface_interface_lengths(self):
+        """Accumulate per-node interface lengths d_i (um) along semiconductor-dielectric edges."""
+        nodes = self.mesh.nodes
+        for edge in self.mesh.edges:
+            if getattr(edge, 'boundary_code', 0) in (2, 3, 7):
+                continue
+            edge_mat = getattr(edge, 'edge_material', None)
+            if isinstance(edge_mat, dict):
+                cats = {
+                    MaterialDB.PROPS.get(reg, {'category': 'UNKNOWN'})['category']
+                    for reg in edge_mat.values()
+                }
+                is_semi_dielectric = ('SEMICONDUCTOR' in cats) and bool(cats & {'OXIDE', 'INSULATOR'})
+            else:
+                is_semi_dielectric = getattr(edge, 'boundary_code', 0) in (1, 5)
+            if not is_semi_dielectric:
+                continue
+            half_len = 0.5 * float(getattr(edge, 'length', 0.0))
+            if half_len <= 0.0:
+                continue
+            nodes[edge.node1].surface_interface_length += half_len
+            nodes[edge.node2].surface_interface_length += half_len
 
     def get_physical_properties(self, N_D, N_A, region_name, target='node'):
         region_category = MaterialDB.PROPS.get(region_name, {'category': 'UNKNOWN'})['category']
@@ -206,8 +232,8 @@ class PropertyAssigner:
         total_impurity = N_D + N_A
         
         # Calculate low-field mobility for electrons and holes using the physics engine
-        mu_n = self.physics_engine.get_low_field_mobility(total_impurity, base_props['mu0_n'], 'n')
-        mu_p = self.physics_engine.get_low_field_mobility(total_impurity, base_props['mu0_p'], 'p')
+        mu_n = self.physics_engine.get_low_field_mobility(total_impurity, 'n')
+        mu_p = self.physics_engine.get_low_field_mobility(total_impurity, 'p')
         
         props = {
             'mobility_n': mu_n,
