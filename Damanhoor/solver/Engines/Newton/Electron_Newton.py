@@ -87,7 +87,28 @@ class ElectronNewton:
 
     
 
-    def compute_equation(self, state, diffusivity_slopes=None):
+    def _compute_generation(self, state, dpsi_x, dpsi_y, horizontal_fix, VT):
+        """Evaluate generation source vector for the electron continuity residual."""
+        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
+        E_edge_x = -dpsi_x * VT / state.dx
+        E_edge_x[horizontal_fix] = 0.0
+        E_edge_y = -dpsi_y * VT / state.dy
+
+        _, generation_b = self.physics_engine.get_generation(
+            n=state.n, p=state.p,
+            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
+            Jn_edge_x=current_dict['Jn_x'], Jn_edge_y=current_dict['Jn_y'],
+            Jp_edge_x=current_dict['Jp_x'], Jp_edge_y=current_dict['Jp_y'],
+            dx=state.dx, dy=state.dy,
+            contact_nodes=state.ohmic_nodes,
+        )
+        return generation_b
+
+    def compute_residual(self, state):
+        """Return the electron continuity residual (A/cm^3) and per-node scale."""
+        return self.compute_equation(state, residual_only=True)
+
+    def compute_equation(self, state, diffusivity_slopes=None, residual_only=False):
         N = state.N_unk
         VT = constants.SimState.VT
 
@@ -104,8 +125,7 @@ class ElectronNewton:
         # ========================================================
         alpha_x_r = self.q * state.Dn_x / (state.dx * state.cv_x[:-1])
         alpha_x_l = self.q * state.Dn_x / (state.dx * state.cv_x[1:])
-        
-        # Sever horizontal connections at grid boundaries
+
         horizontal_fix = np.arange(state.Nx - 1, N - state.Nx, state.Nx)
         alpha_x_r[horizontal_fix] = 0
         alpha_x_l[horizontal_fix] = 0
@@ -114,7 +134,7 @@ class ElectronNewton:
         alpha_y_b = self.q * state.Dn_y / (state.dy * state.cv_y[state.Nx:])
 
         # ========================================================
-        # 3. Base Transport Derivatives w.r.t Electrons (Linear 'n')
+        # 3. Base Transport Coefficients w.r.t Electrons (Linear 'n')
         # ========================================================
         B_x, B_neg_x = B(dpsi_n_x), B(-dpsi_n_x)
         B_y, B_neg_y = B(dpsi_n_y), B(-dpsi_n_y)
@@ -124,44 +144,63 @@ class ElectronNewton:
         dFn_dn_main[:-state.Nx] += alpha_y_t * B_neg_y
         dFn_dn_main[state.Nx:]  += alpha_y_b * B_y
 
-        # Off-diagonal dependencies
         dFn_dn_right = np.zeros(N); dFn_dn_right[:-1] = -alpha_x_r * B_x
         dFn_dn_left = np.zeros(N); dFn_dn_left[1:] = -alpha_x_l * B_neg_x
         dFn_dn_top = np.zeros(N); dFn_dn_top[:-state.Nx] = -alpha_y_t * B_y
         dFn_dn_bottom = np.zeros(N); dFn_dn_bottom[state.Nx:] = -alpha_y_b * B_neg_y
 
         # ========================================================
-        # 4. Base Transport Derivatives w.r.t Potential ('phi')
+        # 4. RHS Residual Calculation (F_n)
         # ========================================================
-        # Analytical chain rule: d(Flux)/d(phi_neighbor) = (a / VT) * [ -dB(-dpsi_n) * n_i - dB(dpsi_n) * n_j ]
-        
-        # Right Neighbor (i to i + 1)
-        dFn_dpsi_right = np.zeros(N)
-        dFn_dpsi_right[:-1] = (alpha_x_r / VT) * (-dB(-dpsi_n_x) * state.n[:-1] - dB(dpsi_n_x) * state.n[1:])
-
-        # Top Neighbor (i to i + Nx) -> Mathematically identical to Right
-        dFn_dpsi_top = np.zeros(N)
-        dFn_dpsi_top[:-state.Nx] = (alpha_y_t / VT) * (-dB(-dpsi_n_y) * state.n[:-state.Nx] - dB(dpsi_n_y) * state.n[state.Nx:])
-
-        # Left Neighbor (i to i - 1)
-        dFn_dpsi_left = np.zeros(N)
-        dFn_dpsi_left[1:] = (alpha_x_l / VT) * (-dB(dpsi_n_x) * state.n[1:] - dB(-dpsi_n_x) * state.n[:-1])
-
-        # Bottom Neighbor (i to i - Nx) -> Mathematically identical to Left
-        dFn_dpsi_bottom = np.zeros(N)
-        dFn_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (-dB(dpsi_n_y) * state.n[state.Nx:] - dB(-dpsi_n_y) * state.n[:-state.Nx])
-
-        # ========================================================
-        # 5. Residual Calculation (F_n)
-        # ========================================================
-        # Computed before adding nonlinear dD/dn terms to dFn_dn_*.
-        # np.roll wrapping is perfectly safe here because dFn_dn_right and dFn_dn_left are 
-        # rigorously zeroed out at the boundaries by horizontal_fix.
         F_n = (dFn_dn_main * state.n +
                dFn_dn_right * np.roll(state.n, -1) +
                dFn_dn_left * np.roll(state.n, 1) +
                dFn_dn_top * np.roll(state.n, -state.Nx) +
                dFn_dn_bottom * np.roll(state.n, state.Nx))
+
+        R, dR_dn, dR_dp = self.physics_engine.get_newton_recombination(
+            n=state.n, p=state.p, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p
+        )
+        F_n += self.q * R * state.semi_fvm_fraction
+
+        generation_b = self._compute_generation(state, dpsi_x, dpsi_y, horizontal_fix, VT)
+        F_n -= generation_b
+
+        s_idx = self.schottky_exchange_nodes
+        if s_idx.size:
+            active = state.schottky_vsurf_mask
+            exchange = self.q * state.schottky_s_n[active]
+            F_n[s_idx] += exchange * (state.n[s_idx] - state.schottky_n_bnd[active])
+
+        F_n[self.ox_idx] = 0.0
+        F_n[self.bnd_idx] = 0.0
+
+        if residual_only:
+            scale = (
+                np.abs(dFn_dn_main) * np.abs(state.n)
+                + self.q * (np.abs(R) + np.abs(dR_dn) * np.abs(state.n)) * state.semi_fvm_fraction
+                + np.abs(generation_b)
+            )
+            if s_idx.size:
+                scale[s_idx] += exchange * (np.abs(state.n[s_idx]) + np.abs(state.schottky_n_bnd[active]))
+            scale[self.ox_idx] = 0.0
+            scale[self.bnd_idx] = 0.0
+            return F_n, scale
+
+        # ========================================================
+        # 5. Transport Derivatives w.r.t Potential ('phi') & Mobility Slopes
+        # ========================================================
+        dFn_dpsi_right = np.zeros(N)
+        dFn_dpsi_right[:-1] = (alpha_x_r / VT) * (-dB(-dpsi_n_x) * state.n[:-1] - dB(dpsi_n_x) * state.n[1:])
+
+        dFn_dpsi_top = np.zeros(N)
+        dFn_dpsi_top[:-state.Nx] = (alpha_y_t / VT) * (-dB(-dpsi_n_y) * state.n[:-state.Nx] - dB(dpsi_n_y) * state.n[state.Nx:])
+
+        dFn_dpsi_left = np.zeros(N)
+        dFn_dpsi_left[1:] = (alpha_x_l / VT) * (-dB(dpsi_n_x) * state.n[1:] - dB(-dpsi_n_x) * state.n[:-1])
+
+        dFn_dpsi_bottom = np.zeros(N)
+        dFn_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (-dB(dpsi_n_y) * state.n[state.Nx:] - dB(-dpsi_n_y) * state.n[:-state.Nx])
 
         if diffusivity_slopes is not None:
             start, end = self.nodes_R, self.nodes_L
@@ -202,58 +241,12 @@ class ElectronNewton:
         dFn_dpsi_main = -(dFn_dpsi_right + dFn_dpsi_left + dFn_dpsi_top + dFn_dpsi_bottom)
 
         # ========================================================
-        # 6. Recombination Injection
+        # 6. Source & Schottky Jacobian Terms
         # ========================================================
-        R, dR_dn, dR_dp = self.physics_engine.get_newton_recombination(
-            n=state.n, p=state.p, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p
-        )
-        
-        # Assuming F_n = Transport + qU
-        F_n += self.q * R * state.semi_fvm_fraction
         dFn_dn_main += self.q * dR_dn * state.semi_fvm_fraction
         dFn_dp_main = self.q * dR_dp * state.semi_fvm_fraction
 
-
-        # ========================================================
-        # 6. Generation Injection
-        # ========================================================
-
-        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
-        Jn_edge_x = current_dict['Jn_x']
-        Jn_edge_y = current_dict['Jn_y']
-        Jp_edge_x = current_dict['Jp_x']
-        Jp_edge_y = current_dict['Jp_y']
-
-        E_edge_x = -dpsi_x * VT / state.dx
-        E_edge_x[horizontal_fix] = 0.0
-        E_edge_y = -dpsi_y * VT / state.dy
-
-
-        generation_main_diag, generation_b = self.physics_engine.get_generation(
-            n = state.n, p = state.p, 
-            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
-            Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
-            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y,
-            dx=state.dx, dy=state.dy,
-            contact_nodes=state.ohmic_nodes,
-        )
-
-        F_n -= generation_b
-
-        # ========================================================
-        # 6b. Schottky Thermionic-Emission Boundary Condition
-        # ========================================================
-        # if len(getattr(state, 'schottky_nodes', ())) > 0:
-        #     # s_idx = state.schottky_nodes
-        #     s_idx = state.schottky_vsurf_true_nodes
-        #     F_n[s_idx] += self.q * state.schottky_s_n * (state.n[s_idx] - state.schottky_n_bnd)
-        #     dFn_dn_main[s_idx] += self.q * state.schottky_s_n
-
-        s_idx = self.schottky_exchange_nodes
         if s_idx.size:
-            active = state.schottky_vsurf_mask
-            exchange = self.q * state.schottky_s_n[active]
-            F_n[s_idx] += exchange * (state.n[s_idx] - state.schottky_n_bnd[active])
             dFn_dn_main[s_idx] += exchange
 
         # ========================================================

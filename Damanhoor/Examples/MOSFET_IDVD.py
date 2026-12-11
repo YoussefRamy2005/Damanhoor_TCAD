@@ -214,15 +214,15 @@ if __name__ == "__main__":
     index = -1
     V_last = 0
     final_state_gate_bias = []
-    for VG in [2]:
+    for VG in [8]:
         index += 1
         Gate_bias = sweeper.run_sweep(
             contact_name="gate",
             v_start=V_last,    # Accumulation regime for P-type substrate.
             v_stop=VG,      # Strong inversion regime.
-            num_steps=20,     # Increase the number of steps for smoother convergence.
+            num_steps=2,     # Increase the number of steps for smoother convergence.
             max_steps = 201,
-            cutback_config = True,
+            cutback_config = False,
             cutback_ratio = 2, 
             max_cutback = 8,
             guess_strategy = 'ZERO_ORDER',
@@ -240,7 +240,7 @@ if __name__ == "__main__":
     index = 0
 
     # sweeper.solving_method = 'gummel'o  # Switch to Gummel for the drain sweep
-    for VG in [2]:
+    for VG in [8]:
 
         sweeper.adapter.contacts['GATE']['voltage'] = VG
 

@@ -35,8 +35,8 @@ class SRHRecombinationTests(unittest.TestCase):
 
         diag_n, b_n = engine.get_recombination(n, p, nie, tau_n, tau_p, carrier_type="n")
         diag_p, b_p = engine.get_recombination(n, p, nie, tau_n, tau_p, carrier_type="p")
-        R_gummel_n = (diag_n * n - b_n) / constants.q
-        R_gummel_p = (diag_p * p - b_p) / constants.q
+        R_gummel_n = diag_n * n - b_n
+        R_gummel_p = diag_p * p - b_p
 
         R_newton, dR_dn, dR_dp = engine.get_newton_recombination(n, p, nie, tau_n, tau_p)
 
@@ -72,7 +72,7 @@ class SRHRecombinationTests(unittest.TestCase):
         diag_n, b_n = calculate_srh_recombination(n, p, nie, tau, tau, carrier_type="n")
         R_newton, dR_dn, dR_dp = calculate_SRH_recombination_newton(n, p, nie, tau, tau)
 
-        np.testing.assert_allclose((diag_n * n - b_n) / constants.q, R_newton, rtol=1e-12, atol=0.0)
+        np.testing.assert_allclose(diag_n * n - b_n, R_newton, rtol=1e-12, atol=0.0)
         self.assertTrue(np.all(np.isfinite(R_newton)))
         self.assertTrue(np.all(np.isfinite(dR_dn)))
         self.assertTrue(np.all(np.isfinite(dR_dp)))

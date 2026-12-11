@@ -2,6 +2,14 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import spsolve
 from Physics import constants
+from solver.Engines.rhs_utils import (
+    DEFAULT_TOL_PHI_RHS,
+    DEFAULT_TOL_RHS_REL,
+    cv_area_um,
+    evaluate_rhs_residual,
+    format_silvaco_log,
+    resolve_rhs_tolerance,
+)
 
 class PoissonEngine:
     """
@@ -13,6 +21,8 @@ class PoissonEngine:
         self.current_gummel_iter = 0
         self.print_counter = 1
         self.q = constants.q
+        self.last_err_rhs = float("inf")
+        self.last_rhs_converged = False
 
     def _apply_dirichlet(self, J, F, state, RHS=0.0):
         """Applies Dirichlet boundary conditions for the Poisson matrix."""
@@ -26,7 +36,31 @@ class PoissonEngine:
 
 
 
-    def solve_gummel_step(self, state, phi_curr, n_curr, p_curr, max_iter=5, tol_x=1e-5, tol_rhs=-26):
+    def _compute_residual_and_scale(self, F_Matrix, maindiag_F, state, phi, n, p, VT):
+        """Compute the Poisson residual vector (C/cm^3) and per-node scale for relative guarding."""
+        Residual_column = self.q * ((p - n) * state.semi_fvm_fraction + state.C_net)
+        Residual = F_Matrix.dot(phi) + Residual_column
+        Residual = self._apply_dirichlet_residual(Residual, state, RHS=0.0)
+
+        scale = (
+            np.abs(maindiag_F) * np.maximum(np.abs(phi), VT)
+            + self.q * ((p + n) * state.semi_fvm_fraction + np.abs(state.C_net))
+        )
+        scale[state.ohmic_nodes] = 0.0
+        scale[state.schottky_contact_nodes] = 0.0
+        return Residual, scale
+
+    def solve_gummel_step(
+        self,
+        state,
+        phi_curr,
+        n_curr,
+        p_curr,
+        max_iter=5,
+        tol_x=1e-5,
+        tol_rhs=DEFAULT_TOL_PHI_RHS,
+        tol_rhs_rel=DEFAULT_TOL_RHS_REL,
+    ):
         """
         Executes a single Poisson update during the Gummel loop.
         Returns the updated fields and outer max |phi_new - phi_initial| error.
@@ -34,6 +68,10 @@ class PoissonEngine:
         VT = constants.SimState.VT
         phi_initial = np.copy(phi_curr)
         inner_err_phi = 0.0
+        tol_rhs_abs, _ = resolve_rhs_tolerance(tol_rhs)
+        area_um = cv_area_um(state)
+        err_res = float("inf")
+        rhs_ok = False
 
         for iter_idx in range(1, max_iter + 1):
             offdiag_x_r = state.eps_x / (state.dx * state.cv_x[:-1])
@@ -87,42 +125,28 @@ class PoissonEngine:
             p_curr = np.maximum(p_curr * np.exp(-dphi / constants.SimState.VT), 1e-60)
 
 
-            Residual_column = self.q * ((p_curr - n_curr)*state.semi_fvm_fraction + state.C_net)
-            Residual = F_Matrix.dot(phi_curr) + Residual_column
-            Residual = self._apply_dirichlet_residual(Residual, state, RHS=0.0)
-
-            err_res = np.max(np.abs(Residual))
-
-
-
-            # err_phi = np.max(np.abs(dphi))
-
-
-
-            # --- SILVACO-STYLE ROW LOGGING ---
-            def format_silvaco_log(err, tol_x):
-                # Clamp at 1e-30 to prevent log10(0) runtime warnings
-                val = np.log10(err) if err > 1e-30 else -30.0
-                # Add asterisk if convergence limit is met
-                mark = "*" if err < tol_x else " "
-                return f"{val:5.1f}{mark}"
-
-            log_phi = format_silvaco_log(inner_err_phi, tol_x)
-            log_res = format_silvaco_log(err_res, 10**tol_rhs)
-
-            # print(f"{self.current_gummel_iter:4d}    {self.print_counter}  G  {log_phi:<7}")
-            print(
-                f"{self.current_gummel_iter:4d}    "
-                f"{self.print_counter}  G  "
-                f"{log_phi:<7}               {log_res:<7}"
+            # --- RHS Residual Evaluation ---
+            Residual, scale = self._compute_residual_and_scale(
+                F_Matrix, maindiag_F, state, phi_curr, n_curr, p_curr, VT
+            )
+            err_res, rhs_ok = evaluate_rhs_residual(
+                Residual, area_um, tol_rhs_abs, scale=scale, rtol=tol_rhs_rel
             )
 
+            # --- Silvaco-Style Row Logging ---
+            log_phi = format_silvaco_log(inner_err_phi, tol_x)
+            log_res = format_silvaco_log(err_res, tol_rhs_abs, converged=rhs_ok)
+            print(
+                f"{self.current_gummel_iter:4d} {self.print_counter:4d}  G "
+                f"{log_phi:>7}                 {log_res:>7}"
+            )
             self.print_counter += 1
 
-
-            if inner_err_phi < tol_x:
+            if inner_err_phi < tol_x and rhs_ok:
                 break
         
+        self.last_err_rhs = err_res
+        self.last_rhs_converged = rhs_ok
         outer_err_phi = float(np.max(np.abs(phi_curr - phi_initial)))
         # Report total Gummel-step potential displacement (and keep inner unconverged errors visible).
         return phi_curr, n_curr, p_curr, max(outer_err_phi, inner_err_phi)

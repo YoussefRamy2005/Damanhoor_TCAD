@@ -103,12 +103,12 @@ class SurfaceRecombinationTests(unittest.TestCase):
         self.assertEqual(r_newton[oxide_id], 0.0)
         self.assertGreater(r_newton[flat_id], 0.0)
         np.testing.assert_allclose(
-            constants.q * r_newton[flat_id],
+            r_newton[flat_id],
             diag_n[flat_id] * n_arr[flat_id] - b_n[flat_id],
             rtol=1e-12,
         )
         np.testing.assert_allclose(
-            constants.q * r_newton[corner_id],
+            r_newton[corner_id],
             diag_n[corner_id] * n_arr[corner_id] - b_n[corner_id],
             rtol=1e-12,
         )
