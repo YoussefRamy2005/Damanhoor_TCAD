@@ -184,7 +184,7 @@ class RecombinationParityTests(unittest.TestCase):
 
         # Auger recombination must run in Gummel without ValueError, increase forward current, and match Newton
         self.assertGreater(j_aug_newton[-1], j_off_newton[-1])
-        np.testing.assert_allclose(j_aug_newton[4:], j_aug_gummel[4:], rtol=1e-4, atol=1e-18)
+        np.testing.assert_allclose(j_aug_newton[4:], j_aug_gummel[4:], rtol=1e-4, atol=5e-18)
 
         # Verify solver-level q-scaling parity on continuity residuals at the converged bias state
         from solver.Engines.Gummel.Continuity_Engine import ContinuityEngine

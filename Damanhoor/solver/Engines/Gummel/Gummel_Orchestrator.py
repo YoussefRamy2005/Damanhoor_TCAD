@@ -7,11 +7,14 @@ from solver.Device_State import DeviceState
 from solver.Engines.Gummel.Poisson_Engine import PoissonEngine
 from solver.Engines.Gummel.Continuity_Engine import ContinuityEngine
 from solver.Engines.rhs_utils import (
+    DEFAULT_CLIMIT,
     DEFAULT_TOL_CARRIER_RHS,
     DEFAULT_TOL_PHI_RHS,
     DEFAULT_TOL_RHS_REL,
     RHSStatus,
     build_rhs_config,
+    compute_carrier_floor,
+    compute_carrier_x_errors,
     evaluate_rhs_residual,
     format_silvaco_log,
 )
@@ -52,6 +55,8 @@ class GummelOrchestrator:
         tol_n_rhs=DEFAULT_TOL_CARRIER_RHS,
         tol_p_rhs=DEFAULT_TOL_CARRIER_RHS,
         tol_rhs_rel=DEFAULT_TOL_RHS_REL,
+        climit=DEFAULT_CLIMIT,
+        clim_dd=None,
     ):
         """Executes the coupled Drift-Diffusion Newton-Gummel loop."""
         self.iterations_lim_reached = False
@@ -59,6 +64,9 @@ class GummelOrchestrator:
         constants.SimState.VT = constants.SimState.VT
 
         rhs_cfg = build_rhs_config(self.state, tol_phi_rhs, tol_n_rhs, tol_p_rhs, tol_rhs_rel)
+        carrier_floor = compute_carrier_floor(
+            self.state, self.physics_engine, climit=climit, clim_dd=clim_dd
+        )
         self._print_header(tol_phi, tol_n, tol_p, rhs_cfg)
         print_counter = 1
 
@@ -89,8 +97,9 @@ class GummelOrchestrator:
             p_new[self.state.oxide_idx] = 0.0
 
             # 5. Compute Step Deltas (X-norm) & Equation Residuals (RHS-norm)
-            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
-            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
+            err_n, err_p = compute_carrier_x_errors(
+                self.state, n_curr, p_curr, n_new, p_new, carrier_floor
+            )
             rhs = self._compute_rhs_status(phi_new, n_new, p_new, rhs_cfg)
 
             print_counter = self._log_continuity_rows(

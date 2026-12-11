@@ -11,11 +11,14 @@ from solver.Engines.Newton.Poisson_Newton import PoissonNewton
 from solver.Engines.Newton.Electron_Newton import ElectronNewton
 from solver.Engines.Newton.Hole_Newton import HoleNewton
 from solver.Engines.rhs_utils import (
+    DEFAULT_CLIMIT,
     DEFAULT_TOL_CARRIER_RHS,
     DEFAULT_TOL_PHI_RHS,
     DEFAULT_TOL_RHS_REL,
     RHSStatus,
     build_rhs_config,
+    compute_carrier_floor,
+    compute_carrier_x_errors,
     evaluate_rhs_residual,
     format_silvaco_log,
 )
@@ -71,6 +74,8 @@ class NewtonOrchestrator:
         tol_n_rhs=DEFAULT_TOL_CARRIER_RHS,
         tol_p_rhs=DEFAULT_TOL_CARRIER_RHS,
         tol_rhs_rel=DEFAULT_TOL_RHS_REL,
+        climit=DEFAULT_CLIMIT,
+        clim_dd=None,
     ):
         """Executes the Fully Coupled Drift-Diffusion Newton-Raphson loop."""
         self.iterations_lim_reached = False
@@ -87,6 +92,9 @@ class NewtonOrchestrator:
         adaptive_derivs = allow_mob_derivs and self.config.use_adaptive_field_mobility_derivatives
 
         rhs_cfg = build_rhs_config(self.state, tol_phi_rhs, tol_n_rhs, tol_p_rhs, tol_rhs_rel)
+        carrier_floor = compute_carrier_floor(
+            self.state, self.physics_engine, climit=climit, clim_dd=clim_dd
+        )
         self._print_header(tol_phi, tol_n_var, tol_p_var, rhs_cfg, skip_deriv_iters, adaptive_derivs)
 
         adaptive_ready = not adaptive_derivs
@@ -133,7 +141,9 @@ class NewtonOrchestrator:
                 break
 
             # 4. Compute X-norm step errors, advance iterate, and evaluate post-step RHS residuals
-            err_phi, err_n, err_p = self._compute_x_errors(dx_phi, n_curr, p_curr, n_new, p_new)
+            err_phi, err_n, err_p = self._compute_x_errors(
+                dx_phi, n_curr, p_curr, n_new, p_new, carrier_floor
+            )
             phi_curr, n_curr, p_curr = phi_new, n_new, p_new
             rhs = self._compute_rhs_status(phi_curr, n_curr, p_curr, rhs_cfg)
 
@@ -319,21 +329,11 @@ class NewtonOrchestrator:
         p_new[self.state.oxide_idx] = 0.0
         return phi_new, n_new, p_new
 
-    def _compute_x_errors(self, dx_phi, n_curr, p_curr, n_new, p_new):
-        err_phi = np.max(np.abs(dx_phi))
-        err_n = float(np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 1.0e10)))
-        err_p = float(np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 1.0e10)))
-
-        # Active Schottky thermionic-emission nodes govern terminal current directly even
-        # when their equilibrium density lies far below the bulk 1e10 floor.
-        s_idx = self.state.schottky_vsurf_true_nodes
-        if s_idx.size:
-            active = self.state.schottky_vsurf_mask
-            n_scale_s = np.maximum(np.maximum(n_curr[s_idx], self.state.schottky_n_bnd[active]), 1e-60)
-            p_scale_s = np.maximum(np.maximum(p_curr[s_idx], self.state.schottky_p_bnd[active]), 1e-60)
-            err_n = max(err_n, float(np.max(np.abs(n_new[s_idx] - n_curr[s_idx]) / n_scale_s)))
-            err_p = max(err_p, float(np.max(np.abs(p_new[s_idx] - p_curr[s_idx]) / p_scale_s)))
-
+    def _compute_x_errors(self, dx_phi, n_curr, p_curr, n_new, p_new, carrier_floor):
+        err_phi = float(np.max(np.abs(dx_phi)))
+        err_n, err_p = compute_carrier_x_errors(
+            self.state, n_curr, p_curr, n_new, p_new, carrier_floor
+        )
         return err_phi, err_n, err_p
 
     # ==========================================

@@ -25,6 +25,9 @@ from solver.Engines.Newton.Hole_Newton import HoleNewton
 from solver.Engines.Newton.Newton_Orchestrator import NewtonOrchestrator
 from solver.Engines.Newton.Poisson_Newton import PoissonNewton
 from solver.Engines.rhs_utils import (
+    DEFAULT_CLIMIT,
+    compute_carrier_floor,
+    compute_carrier_x_errors,
     cv_area_um,
     evaluate_rhs_residual,
     format_silvaco_log,
@@ -122,6 +125,82 @@ class RHSConvergenceTests(unittest.TestCase):
         self.assertFalse(ok_inf)
         self.assertEqual(format_silvaco_log(err_inf, 1e-18), "  inf ")
         self.assertEqual(format_silvaco_log(1e-20, 1e-25, converged=True), "-20.0*")
+
+    def test_atlas_carrier_floor_formula_temperature_and_schottky(self):
+        # 1. Exact ATLAS Manual p. 1088 Eqs. 20-2 & 20-3: C0 = CLIMIT * (Nc * Nv)^(1/4)
+        _, physics, state, _ = self._build_pn_diode()
+        expected_c0 = DEFAULT_CLIMIT * (physics.Nc * physics.Nv) ** 0.25
+        floor = compute_carrier_floor(state, physics)
+        self.assertEqual(floor.shape, (state.non_oxide_idx.size,))
+        np.testing.assert_allclose(floor, expected_c0, rtol=1e-12)
+
+        # Custom climit and explicit clim_dd override
+        np.testing.assert_allclose(
+            compute_carrier_floor(state, physics, climit=1.0),
+            (physics.Nc * physics.Nv) ** 0.25,
+            rtol=1e-12,
+        )
+        np.testing.assert_allclose(
+            compute_carrier_floor(state, physics, clim_dd=1.0e8),
+            1.0e8,
+            rtol=0.0,
+        )
+        with self.assertRaises(ValueError):
+            compute_carrier_floor(state, physics, climit=0.0)
+        with self.assertRaises(ValueError):
+            compute_carrier_floor(state, physics, clim_dd=-1.0)
+
+        # 2. Temperature scaling: at 77 K, Nc and Nv scale by (T/300)^1.5 so c* scales by (T/300)^0.75
+        constants.SimState.update_temperature(77.0)
+        _, physics_77, state_77, _ = self._build_pn_diode()
+        floor_77 = compute_carrier_floor(state_77, physics_77)
+        expected_77 = DEFAULT_CLIMIT * (physics_77.Nc * physics_77.Nv) ** 0.25
+        np.testing.assert_allclose(floor_77, expected_77, rtol=1e-12)
+        self.assertAlmostEqual(
+            float(floor_77[0] / floor[0]), (77.0 / 300.0) ** 0.75, places=10
+        )
+        constants.SimState.update_temperature(300.0)
+
+        # 3. Legacy payload (Nc=None, Nv=None) falls back cleanly to physics_engine.Nc/Nv,
+        #    and oxide nodes (Nc=Nv=0) never cause NaN in carrier X-norm.
+        class DummyMOSState:
+            non_oxide_idx = np.array([1, 2])
+            Nc = np.array([0.0, 2.8e19, 1.0e18])
+            Nv = np.array([0.0, 1.04e19, 2.0e18])
+            schottky_vsurf_true_nodes = np.array([], dtype=int)
+            schottky_vsurf_mask = np.array([], dtype=bool)
+
+        mos = DummyMOSState()
+        mos_floor = compute_carrier_floor(mos)
+        expected_mos = DEFAULT_CLIMIT * (mos.Nc[1:] * mos.Nv[1:]) ** 0.25
+        np.testing.assert_allclose(mos_floor, expected_mos, rtol=1e-12)
+
+        n_curr = np.array([0.0, 1.0e5, 1.0e16])
+        n_new = np.array([0.0, 1.0e5 + 1.0e10, 1.0e16 * 1.001])
+        p_curr = np.array([0.0, 1.0e15, 1.0e5])
+        p_new = np.array([0.0, 1.0e15, 1.0e5 + 2.0e10])
+        err_n, err_p = compute_carrier_x_errors(mos, n_curr, p_curr, n_new, p_new, mos_floor)
+        self.assertTrue(np.isfinite(err_n) and np.isfinite(err_p))
+        self.assertAlmostEqual(err_n, 1e-3, places=12)
+        self.assertAlmostEqual(err_p, 2.0e10 / expected_mos[1], places=12)
+
+        mos.Nc = None
+        mos.Nv = None
+        np.testing.assert_allclose(compute_carrier_floor(mos, physics), expected_c0, rtol=1e-12)
+
+        # 4. Active Schottky thermionic-emission nodes still enforce exact relative scaling below CLIM.DD
+        _, physics_s, state_s, _ = self._build_pn_diode(schottky_anode=True)
+        floor_s = compute_carrier_floor(state_s, physics_s)
+        s_idx = state_s.schottky_vsurf_true_nodes
+        self.assertGreater(s_idx.size, 0)
+        n0 = state_s.n.copy()
+        n1 = state_s.n.copy()
+        # Perturb only a low-density active Schottky node by 50% (well below CLIM.DD ~4e13)
+        n0[s_idx] = 1.0e6
+        n1[s_idx] = 1.5e6
+        state_s.schottky_n_bnd[:] = 1.0e6
+        err_n_s, _ = compute_carrier_x_errors(state_s, n0, state_s.p, n1, state_s.p, floor_s)
+        self.assertAlmostEqual(err_n_s, 0.5, places=12)
 
     def test_newton_and_continuity_residual_parity(self):
         for schottky in (False, True):
