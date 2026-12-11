@@ -58,14 +58,10 @@ class NewtonOrchestrator:
         VT = constants.SimState.VT
         N = self.state.N_unk
 
-        # 1. Snapshot initial state (for clean rollback on failure) and copy into trial variables
-        phi_init = np.copy(self.state.phi)
-        n_init   = np.copy(self.state.n)
-        p_init   = np.copy(self.state.p)
-
-        phi_curr = np.copy(phi_init)
-        n_curr   = np.copy(n_init)
-        p_curr   = np.copy(p_init)
+        # 1. Extract the initial state to local variables
+        phi_curr = self.state.phi
+        n_curr   = self.state.n
+        p_curr   = self.state.p
 
 
         has_field_mobility = self.config.has_field_dependent_mobility
@@ -195,7 +191,7 @@ class NewtonOrchestrator:
             step_fraction = 1.0
             largest_log_step = 0.0
             limit_reason = "-"
-            if has_field_mobility and self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI'):
+            if self.solving_variable in ('LOGARITHMIC', 'QUASI_FERMI'):
                 if self.solving_variable == 'QUASI_FERMI':
                     log_n_step = (dx_phi - dx_var_n) / VT
                     log_p_step = (dx_var_p - dx_phi) / VT
@@ -205,7 +201,7 @@ class NewtonOrchestrator:
                 max_ln_n = float(np.max(np.abs(log_n_step[semi]), initial=0.0))
                 max_ln_p = float(np.max(np.abs(log_p_step[semi]), initial=0.0))
                 largest_log_step = max(max_ln_n, max_ln_p)
-                max_log_density_step = 2.0  # at most a factor of exp(2) in either density
+                max_log_density_step = 2.0 if has_field_mobility else 5.0
                 phi_ratio = float(np.max(np.abs(dx_phi))) / max_step
                 n_ratio = max_ln_n / max_log_density_step
                 p_ratio = max_ln_p / max_log_density_step
@@ -282,8 +278,17 @@ class NewtonOrchestrator:
                 self.iterations_lim_reached = True
                 break
 
-            err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
-            err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
+            err_n = float(np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 1.0e10)))
+            err_p = float(np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 1.0e10)))
+            # Active Schottky thermionic-emission nodes govern terminal current directly even
+            # when their equilibrium density lies far below the bulk 1e10 floor.
+            s_idx = self.state.schottky_vsurf_true_nodes
+            if s_idx.size:
+                active = self.state.schottky_vsurf_mask
+                n_scale_s = np.maximum(np.maximum(n_curr[s_idx], self.state.schottky_n_bnd[active]), 1e-60)
+                p_scale_s = np.maximum(np.maximum(p_curr[s_idx], self.state.schottky_p_bnd[active]), 1e-60)
+                err_n = max(err_n, float(np.max(np.abs(n_new[s_idx] - n_curr[s_idx]) / n_scale_s)))
+                err_p = max(err_p, float(np.max(np.abs(p_new[s_idx] - p_curr[s_idx]) / p_scale_s)))
 
 
             # if newton == 5:
@@ -341,17 +346,12 @@ class NewtonOrchestrator:
             if newton == max_iter:
                 self.iterations_lim_reached = True
 
-        # 10. Commit only on convergence; restore initial state on failure so trial arrays do not leak.
-        if self.iterations_lim_reached:
-            self.state.phi = phi_init
-            self.state.n = n_init
-            self.state.p = p_init
-        else:
-            self.state.phi = phi_curr
-            self.state.n = n_curr
-            self.state.p = p_curr
+        # 10. Loop Finished! Commit the final converged arrays to the actual memory bank
+        self.state.phi = phi_curr
+        self.state.n = n_curr
+        self.state.p = p_curr
 
-        # Refresh physics models for the kept state (post-processing or clean rollback)
+        # Final physics update for post-processing accuracy
         self.state_dependent_physics.update_all_state_dependent_models(
             self.state.phi, self.state.n, self.state.p
         )
