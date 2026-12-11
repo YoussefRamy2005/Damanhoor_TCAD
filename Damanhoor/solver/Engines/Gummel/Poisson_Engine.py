@@ -29,9 +29,11 @@ class PoissonEngine:
     def solve_gummel_step(self, state, phi_curr, n_curr, p_curr, max_iter=5, tol_x=1e-5, tol_rhs=-26):
         """
         Executes a single Poisson update during the Gummel loop.
-        Returns the max delta-phi error.
+        Returns the updated fields and outer max |phi_new - phi_initial| error.
         """
         VT = constants.SimState.VT
+        phi_initial = np.copy(phi_curr)
+        inner_err_phi = 0.0
 
         for iter_idx in range(1, max_iter + 1):
             offdiag_x_r = state.eps_x / (state.dx * state.cv_x[:-1])
@@ -71,7 +73,7 @@ class PoissonEngine:
             J_poisson, F = self._apply_dirichlet(J_poisson, F, state, 0.0)
 
             dphi = spsolve(J_poisson, -F)
-            err_phi = np.max(np.abs(dphi))
+            inner_err_phi = float(np.max(np.abs(dphi)))
 
 
             
@@ -105,7 +107,7 @@ class PoissonEngine:
                 mark = "*" if err < tol_x else " "
                 return f"{val:5.1f}{mark}"
 
-            log_phi = format_silvaco_log(err_phi, tol_x)
+            log_phi = format_silvaco_log(inner_err_phi, tol_x)
             log_res = format_silvaco_log(err_res, 10**tol_rhs)
 
             # print(f"{self.current_gummel_iter:4d}    {self.print_counter}  G  {log_phi:<7}")
@@ -118,11 +120,12 @@ class PoissonEngine:
             self.print_counter += 1
 
 
-            if err_phi < tol_x:
+            if inner_err_phi < tol_x:
                 break
         
-        # Return the error so the Gummel orchestrator knows if it converged
-        return phi_curr, n_curr, p_curr, err_phi
+        outer_err_phi = float(np.max(np.abs(phi_curr - phi_initial)))
+        # Report total Gummel-step potential displacement (and keep inner unconverged errors visible).
+        return phi_curr, n_curr, p_curr, max(outer_err_phi, inner_err_phi)
 
 
 

@@ -26,7 +26,10 @@ class MaterialDB:
         ('SEMICONDUCTOR', 'SEMICONDUCTOR'): 4,
         ('INSULATOR', 'SEMICONDUCTOR'): 5,
         ('INSULATOR', 'OXIDE'): 6,
-        ('INSULATOR', 'METAL'): 7
+        ('INSULATOR', 'METAL'): 7,
+        ('OXIDE', 'OXIDE'): 8,
+        ('INSULATOR', 'INSULATOR'): 9,
+        ('METAL', 'METAL'): 10,
     }
 
 # ==========================================
@@ -91,6 +94,7 @@ class Node:
     # Effective densities of states in the semiconductor (cm^-3).
     Nc: float = 0.0
     Nv: float = 0.0
+    surface_interface_length: float = 0.0
 
 
 @dataclass
@@ -148,6 +152,51 @@ class Edge:
     #########################
 
 class MeshGenerator:
+    CATEGORY_PRIORITY = {
+        'SEMICONDUCTOR': 0,
+        'OXIDE': 1,
+        'INSULATOR': 2,
+        'METAL': 3,
+    }
+
+    def _classify_edge_boundary_code(self, edge_nodes, adj_elements):
+        """Determine an order-independent boundary_code from adjacent elements."""
+        n_a, n_b = edge_nodes
+        c_a = self.nodes[n_a].contact
+        c_b = self.nodes[n_b].contact
+        mats = {el.region for el in adj_elements}
+
+        if c_a is not None and c_a == c_b:
+            # Interior edges enclosed inside a uniform-material 2D contact box are not interfaces.
+            if (
+                len(adj_elements) == 2
+                and len(mats) == 1
+                and all(self.nodes[nid].contact == c_a for el in adj_elements for nid in el.nodes)
+            ):
+                return 0
+
+            # Pick deterministic dominant category so borders (e.g. SILICON/VACUUM)
+            # never depend on element traversal order.
+            dominant_mat = min(
+                mats,
+                key=lambda mat: (
+                    self.CATEGORY_PRIORITY.get(
+                        MaterialDB.PROPS.get(mat, {'category': 'UNKNOWN'})['category'],
+                        99,
+                    ),
+                    mat,
+                ),
+            )
+            return check_metal_contact(n_a, n_b, dominant_mat, self.nodes, MaterialDB)
+
+        if len(adj_elements) < 2 or len(mats) < 2:
+            return 0
+
+        cat1, cat2 = sorted(
+            MaterialDB.PROPS.get(mat, {'category': 'UNKNOWN'})['category']
+            for mat in mats
+        )
+        return MaterialDB.BOUNDARY_CODES.get((cat1, cat2), 0)
 
     def generate_nodes(self):
         """Generate Nodes and detect Contacts (Doping is deferred to Elements)"""
@@ -181,8 +230,8 @@ class MeshGenerator:
                     contact=contact_name,
                     voltage=contact_voltage, 
                     contact_type=contact_type,
-                    cv_dx=round(cv_dx, 8),
-                    cv_dy=round(cv_dy, 8),
+                    cv_dx=cv_dx,
+                    cv_dy=cv_dy,
                 )
                 self.nodes.append(new_node)
                 node_id += 1
@@ -232,9 +281,9 @@ class MeshGenerator:
                     region=assigned_region,
                     center_x=cx,
                     center_y=cy,
-                    dx=round(dx, 9),
-                    dy=round(dy, 9),
-                    area=round(el_area, 12),
+                    dx=dx,
+                    dy=dy,
+                    area=el_area,
                     N_D=nd_at_centroid,
                     N_A=na_at_centroid,
                     doping=net_doping,
@@ -251,58 +300,21 @@ class MeshGenerator:
         if not self.elements:
             raise ValueError("Error: Elements must be generated first!")
             
-        unique_edges = {}
-        Nx = len(self.x_lines) - 1
-        
-
-        
+        edge_elements = {}
         for el in self.elements:
             n0, n1, n2, n3 = el.nodes
-            mat_current = el.region
-        
-            e_bottom = tuple(sorted((n0, n1)))
-            e_left = tuple(sorted((n3, n0)))
-            
-            if e_bottom not in unique_edges:
-                unique_edges[e_bottom] = check_metal_contact(n0, n1, mat_current, self.nodes, MaterialDB)
-            if e_left not in unique_edges:
-                unique_edges[e_left] = check_metal_contact(n3, n0, mat_current, self.nodes, MaterialDB)
+            for edge_nodes in (
+                tuple(sorted((n0, n1))),
+                tuple(sorted((n1, n2))),
+                tuple(sorted((n2, n3))),
+                tuple(sorted((n3, n0))),
+            ):
+                edge_elements.setdefault(edge_nodes, []).append(el)
 
-            mat_right = None
-            if (el.id + 1) % Nx != 0 and (el.id + 1) < len(self.elements):
-                mat_right = self.elements[el.id + 1].region
-                
-            mat_top = None
-            if (el.id + Nx) < len(self.elements):
-                mat_top = self.elements[el.id + Nx].region
-
-            e_right = tuple(sorted((n1, n2)))
-            metal_code_right = check_metal_contact(n1, n2, mat_current, self.nodes, MaterialDB)
-            if metal_code_right != 0:
-                unique_edges[e_right] = metal_code_right
-            elif mat_right is not None and mat_right != mat_current:
-                cat1 = MaterialDB.PROPS[mat_current]['category']
-                cat2 = MaterialDB.PROPS[mat_right]['category']
-                pair = tuple(sorted([cat1, cat2])) 
-                unique_edges[e_right] = MaterialDB.BOUNDARY_CODES.get(pair, 0)
-            else:
-                if e_right not in unique_edges:
-                    unique_edges[e_right] = 0
-
-            e_top = tuple(sorted((n2, n3)))
-            metal_code_top = check_metal_contact(n2, n3, mat_current, self.nodes, MaterialDB)
-            if metal_code_top != 0:
-                unique_edges[e_top] = metal_code_top
-            elif mat_top is not None and mat_top != mat_current:
-                cat1 = MaterialDB.PROPS[mat_current]['category']
-                cat2 = MaterialDB.PROPS[mat_top]['category']
-                pair = tuple(sorted([cat1, cat2])) 
-                
-                edge_code = MaterialDB.BOUNDARY_CODES.get(pair, 0)
-                unique_edges[e_top] = edge_code
-            else:
-                if e_top not in unique_edges:
-                    unique_edges[e_top] = 0
+        unique_edges = {
+            edge_nodes: self._classify_edge_boundary_code(edge_nodes, adj_els)
+            for edge_nodes, adj_els in edge_elements.items()
+        }
 
         self.edges = []
         

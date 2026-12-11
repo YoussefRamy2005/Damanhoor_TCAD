@@ -1,3 +1,4 @@
+import warnings
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import MatrixRankWarning, spsolve
@@ -52,14 +53,19 @@ class NewtonOrchestrator:
     # ==========================================
     def solve_newton_loop(self, max_iter=25, tol_phi=1e-5, tol_n_var=1e-5, tol_p_var=1e-5):
         """Executes the Fully Coupled Drift-Diffusion Newton-Raphson loop."""
+        self.iterations_lim_reached = False
         constants.SimState.T = constants.SimState.T
         VT = constants.SimState.VT
         N = self.state.N_unk
 
-        # 1. Extract the initial state to local variables
-        phi_curr = self.state.phi
-        n_curr   = self.state.n
-        p_curr   = self.state.p
+        # 1. Snapshot initial state (for clean rollback on failure) and copy into trial variables
+        phi_init = np.copy(self.state.phi)
+        n_init   = np.copy(self.state.n)
+        p_init   = np.copy(self.state.p)
+
+        phi_curr = np.copy(phi_init)
+        n_curr   = np.copy(n_init)
+        p_curr   = np.copy(p_init)
 
 
         has_field_mobility = self.config.has_field_dependent_mobility
@@ -184,25 +190,27 @@ class NewtonOrchestrator:
                 # 5. Solve the Linear System
                 # dx = spsolve(J_sys, -F_sys)
 
-                try:
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", MatrixRankWarning)
                     dx = spsolve(J_sys, -F_sys)
-                except (RuntimeError, MatrixRankWarning) as e:
-                    if adaptive_derivs and linearize_transport:
-                        print(f"{newton:4d}      N  RETRY (factorization error: {e}) -> mob_d=OFF(fb)")
-                        derivs_disabled_after_overshoot = True
-                        continue
-                    print(f"Newton failed: Jacobian factorization error: {e}")
-                    self.iterations_lim_reached = True
-                    break
-                
-                if not np.isfinite(dx).all():
-                    if adaptive_derivs and linearize_transport:
-                        print(f"{newton:4d}      N  RETRY (nonfinite linear solve) -> mob_d=OFF(fb)")
-                        derivs_disabled_after_overshoot = True
-                        continue
-                    print("Newton failed: nonfinite linear solve.")
-                    self.iterations_lim_reached = True
-                    break
+            except (RuntimeError, MatrixRankWarning) as e:
+                if adaptive_derivs and linearize_transport:
+                    print(f"{newton:4d}      N  RETRY (factorization error: {e}) -> mob_d=OFF(fb)")
+                    derivs_disabled_after_overshoot = True
+                    continue
+                print(f"Newton failed: Jacobian factorization error: {e}")
+                self.iterations_lim_reached = True
+                break
+            
+            if not np.isfinite(dx).all():
+                if adaptive_derivs and linearize_transport:
+                    print(f"{newton:4d}      N  RETRY (nonfinite linear solve) -> mob_d=OFF(fb)")
+                    derivs_disabled_after_overshoot = True
+                    continue
+                print("Newton failed: nonfinite linear solve.")
+                self.iterations_lim_reached = True
+                break
 
                 dx_phi = dx[0::3]
                 dx_var_n = dx[1::3]
@@ -294,31 +302,43 @@ class NewtonOrchestrator:
                 # 7. Calculate Potential Error (Always absolute error in Volts)
                 err_phi = np.max(np.abs(dx_phi))
 
-                # ====================================================
-                # VARIABLE TRANSFORMATIONS & DOMAIN-AWARE ERROR METRICS
-                # ====================================================
-                if self.solving_variable == 'LINEAR':
-                    n_new = n_curr + dx_var_n
-                    p_new = p_curr + dx_var_p
-                    
-                elif self.solving_variable == 'LOGARITHMIC':
-                    n_new = n_curr * np.exp(dx_var_n)
-                    p_new = p_curr * np.exp(dx_var_p)
-                    
-                elif self.solving_variable == 'QUASI_FERMI':
-                    # dx_var_n and dx_var_p represent Delta phi_n and Delta phi_p in Volts
-                    # dx_phi represents Delta psi in Volts
-                    
-                    # Direct exponential update bypassing logarithmic back-calculation
-                    n_new = n_curr * np.exp((dx_phi - dx_var_n) / VT)
-                    p_new = p_curr * np.exp((dx_var_p - dx_phi) / VT)
-                    
-                elif self.solving_variable == 'SLOTBOOM':
-                    # dx_var_n and dx_var_p represent the additive linear steps Delta Phi_n and Delta Phi_p
-                    
-                    # Direct update bypassing explicit Slotboom back-calculation
-                    n_new = n_curr * np.exp(dx_phi / VT)  + self.state.nie * dx_var_n * np.exp(phi_new / VT)
-                    p_new = p_curr * np.exp(-dx_phi / VT) + self.state.nie * dx_var_p * np.exp(-phi_new / VT)
+            # ====================================================
+            # VARIABLE TRANSFORMATIONS & DOMAIN-AWARE ERROR METRICS
+            # ====================================================
+            if self.solving_variable == 'LINEAR':
+                n_new = n_curr + dx_var_n
+                p_new = p_curr + dx_var_p
+                
+            elif self.solving_variable == 'LOGARITHMIC':
+                n_new = n_curr * np.exp(dx_var_n)
+                p_new = p_curr * np.exp(dx_var_p)
+                
+            elif self.solving_variable == 'QUASI_FERMI':
+                # dx_var_n and dx_var_p represent Delta phi_n and Delta phi_p in Volts
+                # dx_phi represents Delta psi in Volts
+                
+                # Direct exponential update bypassing logarithmic back-calculation
+                n_new = n_curr * np.exp((dx_phi - dx_var_n) / VT)
+                p_new = p_curr * np.exp((dx_var_p - dx_phi) / VT)
+                
+            elif self.solving_variable == 'SLOTBOOM':
+                # dx_var_n and dx_var_p represent the additive linear steps Delta Phi_n and Delta Phi_p
+                # Evaluate only on semiconductor nodes so large oxide potentials never trigger 0 * exp(phi/VT) = NaN.
+                semi = self.state.non_oxide_idx
+                n_new = np.zeros_like(n_curr)
+                p_new = np.zeros_like(p_curr)
+                n_new[semi] = n_curr[semi] * np.exp(dx_phi[semi] / VT) + self.state.nie[semi] * dx_var_n[semi] * np.exp(phi_new[semi] / VT)
+                p_new[semi] = p_curr[semi] * np.exp(-dx_phi[semi] / VT) + self.state.nie[semi] * dx_var_p[semi] * np.exp(-phi_new[semi] / VT)
+
+            n_new[self.state.oxide_idx] = 0.0
+            p_new[self.state.oxide_idx] = 0.0
+            
+
+
+
+
+            # err_n = np.max(np.abs(n_new - n_curr) / np.maximum(n_curr, 4.5e13))
+            # err_p = np.max(np.abs(p_new - p_curr) / np.maximum(p_curr, 4.5e13))
 
                 if not (np.isfinite(phi_new).all() and np.isfinite(n_new).all() and np.isfinite(p_new).all()):
                     print("Newton failed: nonfinite trial state.")
@@ -398,12 +418,17 @@ class NewtonOrchestrator:
         finally:
             self.config.linear_impact_ionization = orig_impact_enabled
 
-        # 10. Loop Finished! Commit the final converged arrays to the actual memory bank
-        self.state.phi = phi_curr
-        self.state.n = n_curr
-        self.state.p = p_curr
+        # 10. Commit only on convergence; restore initial state on failure so trial arrays do not leak.
+        if self.iterations_lim_reached:
+            self.state.phi = phi_init
+            self.state.n = n_init
+            self.state.p = p_init
+        else:
+            self.state.phi = phi_curr
+            self.state.n = n_curr
+            self.state.p = p_curr
 
-        # Final physics update for post-processing accuracy
+        # Refresh physics models for the kept state (post-processing or clean rollback)
         self.state_dependent_physics.update_all_state_dependent_models(
             self.state.phi, self.state.n, self.state.p
         )

@@ -172,9 +172,9 @@ class HoleNewton:
             n=state.n, p=state.p, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p
         )
         
-        F_p += self.q * R
-        dFp_dp_main += self.q * dR_dp
-        dFp_dn_main = self.q * dR_dn
+        F_p += self.q * R * state.semi_fvm_fraction
+        dFp_dp_main += self.q * dR_dp * state.semi_fvm_fraction
+        dFp_dn_main = self.q * dR_dn * state.semi_fvm_fraction
 
 
 
@@ -267,8 +267,11 @@ class HoleNewton:
             dFp_dn_bottom   *= (-np.roll(state.n, state.Nx) / VT)
 
         elif self.solving_variable == 'SLOTBOOM':
-            dn_du = state.nie * np.exp(state.phi / VT)
-            dp_dv = state.nie * np.exp(-state.phi / VT)
+            semi = state.non_oxide_idx
+            dn_du = np.zeros(N)
+            dp_dv = np.zeros(N)
+            dn_du[semi] = state.nie[semi] * np.exp(state.phi[semi] / VT)
+            dp_dv[semi] = state.nie[semi] * np.exp(-state.phi[semi] / VT)
             
             dFp_dp_main *= dp_dv
             dFp_dp_right    *= np.roll(dp_dv, -1)

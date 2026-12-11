@@ -263,30 +263,53 @@ class TCADDataAdapter:
             contact_name = node.contact
             
             if contact_name not in contact_temp:
-                # Search the list for the contact that matches the contact_name
-                mesher_contact = next(
-                    (c for c in self.mesher_obj.contacts if c['name'] == contact_name), 
-                    None
-                )
-                
-                if mesher_contact is None:
+                mesher_contact = [c for c in self.mesher_obj.contacts if c['name'] == contact_name]
+                if not mesher_contact:
                     raise ValueError(f"Contact '{contact_name}' not found in mesher object.")
 
-                
+                primary = mesher_contact[0]
+                for seg in mesher_contact[1:]:
+                    for key in ('type', 'workfunction', 'v_surf_n', 'v_surf_p', 'v_surf_config'):
+                        if seg.get(key) != primary.get(key):
+                            raise ValueError(
+                                f"Contact '{contact_name}' has inconsistent '{key}' across segments: "
+                                f"{primary.get(key)!r} vs {seg.get(key)!r}."
+                            )
+
+                x_min = min(seg['x_min'] for seg in mesher_contact)
+                x_max = max(seg['x_max'] for seg in mesher_contact)
+                y_min = min(seg['y_min'] for seg in mesher_contact)
+                y_max = max(seg['y_max'] for seg in mesher_contact)
+                horiz_flags = {seg.get('horizontal') for seg in mesher_contact}
+                if len(horiz_flags) == 1 and None not in horiz_flags:
+                    horizontal = next(iter(horiz_flags))
+                else:
+                    horizontal = (x_max - x_min) >= (y_max - y_min)
+
                 contact_temp[contact_name] = {
                     'name': contact_name,
                     'nodes': [], 
-                    'voltage': node.voltage if node.voltage is not None else 0.0,
+                    'voltage': node.voltage if node.voltage is not None else primary.get('voltage', 0.0),
                     'type': node.contact_type,
-                    'x_min': mesher_contact['x_min'], 
-                    'x_max': mesher_contact['x_max'],
-                    'y_min': mesher_contact['y_min'],
-                    'y_max': mesher_contact['y_max'],
-                    'horizontal': mesher_contact.get('horizontal'),
-                    'workfunction': mesher_contact.get('workfunction'),
-                    'v_surf_n': mesher_contact.get('v_surf_n'),
-                    'v_surf_p': mesher_contact.get('v_surf_p'),
-                    'v_surf_config': mesher_contact.get('v_surf_config')
+                    'x_min': x_min, 
+                    'x_max': x_max,
+                    'y_min': y_min,
+                    'y_max': y_max,
+                    'horizontal': horizontal,
+                    'workfunction': primary.get('workfunction'),
+                    'v_surf_n': primary.get('v_surf_n'),
+                    'v_surf_p': primary.get('v_surf_p'),
+                    'v_surf_config': primary.get('v_surf_config'),
+                    'segments': [
+                        {
+                            'x_min': seg['x_min'],
+                            'x_max': seg['x_max'],
+                            'y_min': seg['y_min'],
+                            'y_max': seg['y_max'],
+                            'horizontal': seg.get('horizontal'),
+                        }
+                        for seg in mesher_contact
+                    ],
                 }
                 
             contact_temp[contact_name]['nodes'].append(idx)

@@ -52,8 +52,8 @@ class CurrentDensityEngine:
             Jp_x, Jp_y       – hole     current densities in x / y
             J_tot_x, J_tot_y – total current densities in x / y
 
-        Optional phi, n, p override state.phi, state.n, state.p so callers
-        (such as Gummel iterations) can evaluate currents at intermediate iterates.
+        Optional phi, n, p override state arrays so solvers can evaluate edge
+        currents on trial/intermediate iterates before committing to state.
         """
         VT = constants.SimState.VT
         Nx = state.Nx
@@ -61,8 +61,8 @@ class CurrentDensityEngine:
         N  = state.N_unk
 
         phi = state.phi if phi is None else phi
-        n   = state.n if n is None else n
-        p   = state.p if p is None else p
+        n   = state.n   if n is None else n
+        p   = state.p   if p is None else p
 
         # ==============================================================
         # X-Direction Edge Currents   (staggered, length N-1)
