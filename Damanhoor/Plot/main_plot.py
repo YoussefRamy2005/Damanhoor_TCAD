@@ -36,7 +36,7 @@ def run_post_processing():
 
     data_file = os.path.join(
         base_dir,
-        "FERMI_TESTS/PN_FERMI_OFF.dat"
+        "FERMI_TESTS/PN_FERMI_22_ON_organization.dat"
     )
 
 

@@ -29,6 +29,7 @@ if __name__ == "__main__":
     Enabled_Models = PhysicsConfig(
         doping_dependent_mobility =  True,
         field_dependent_mobility = False,
+        field_dependent_mobility_quasi = False,
         
         # Recombination Models
         srh_recombination = False,
@@ -38,7 +39,7 @@ if __name__ == "__main__":
         surface_recombination = False,
 
         # Generation Models
-        linear_impact_ionization = True,
+        linear_impact_ionization = False,
         
         # Bandgap Temperature Dependence
         Eg_universal_model_temperature_dependence = True, 
@@ -78,10 +79,10 @@ if __name__ == "__main__":
     # 3. Add Doping Profiles (N - P - N)
     # =========================================================
     # Emitter: N+ heavily doped
-    mesher.add_doping_region(doping_type = 'P', conc = 1e20, profile='UNIFORM', x_min=0.0, x_max=0.5, y_min=0.0, y_max=1.0)
+    mesher.add_doping_region(doping_type = 'P', conc = 1e22, profile='UNIFORM', x_min=0.0, x_max=0.5, y_min=0.0, y_max=1.0)
     
     # Base: P-type (Thin 0.5um, moderate doping to allow Punch-Through)
-    mesher.add_doping_region(doping_type = 'N', conc = 1e20, profile='UNIFORM', x_min=0.5, x_max=1.0, y_min=0.0, y_max=1.0)
+    mesher.add_doping_region(doping_type = 'N', conc = 1e22, profile='UNIFORM', x_min=0.5, x_max=1.0, y_min=0.0, y_max=1.0)
 
 
     # =========================================================
@@ -169,7 +170,7 @@ if __name__ == "__main__":
     # Go up one directory level from Examples folder to reach project root.
 
     # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "FERMI_TESTS/PN_FERMI_20_ON.dat")
+    data_file = os.path.join(base_dir, "FERMI_TESTS/PN_FERMI_22_ON_organization.dat")
 
     # 3. Pass the complete file path to the save function.
     save_simulation(

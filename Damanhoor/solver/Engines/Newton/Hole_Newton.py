@@ -72,7 +72,28 @@ class HoleNewton:
 
 
 
-    def compute_equation(self, state, diffusivity_slopes=None):
+    def _compute_generation(self, state, dpsi_x, dpsi_y, horizontal_fix, VT):
+        """Evaluate generation source vector for the hole continuity residual."""
+        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
+        E_edge_x = -dpsi_x * VT / state.dx
+        E_edge_x[horizontal_fix] = 0.0
+        E_edge_y = -dpsi_y * VT / state.dy
+
+        _, generation_b = self.physics_engine.get_generation(
+            n=state.n, p=state.p,
+            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
+            Jn_edge_x=current_dict['Jn_x'], Jn_edge_y=current_dict['Jn_y'],
+            Jp_edge_x=current_dict['Jp_x'], Jp_edge_y=current_dict['Jp_y'],
+            dx=state.dx, dy=state.dy,
+            contact_nodes=state.ohmic_nodes,
+        )
+        return generation_b
+
+    def compute_residual(self, state):
+        """Return the hole continuity residual (A/cm^3) and per-node scale."""
+        return self.compute_equation(state, residual_only=True)
+
+    def compute_equation(self, state, diffusivity_slopes=None, residual_only=False):
         N = state.N_unk
         VT = constants.SimState.VT
 
@@ -85,7 +106,7 @@ class HoleNewton:
         # 2. Diffusivity Coefficients for Holes
         alpha_x_r = self.q * state.Dp_x / (state.dx * state.cv_x[:-1])
         alpha_x_l = self.q * state.Dp_x / (state.dx * state.cv_x[1:])
-        
+
         horizontal_fix = np.arange(state.Nx - 1, N - state.Nx, state.Nx)
         alpha_x_r[horizontal_fix] = 0
         alpha_x_l[horizontal_fix] = 0
@@ -93,8 +114,7 @@ class HoleNewton:
         alpha_y_t = self.q * state.Dp_y / (state.dy * state.cv_y[:-state.Nx])
         alpha_y_b = self.q * state.Dp_y / (state.dy * state.cv_y[state.Nx:])
 
-        # 3. Base Transport Derivatives w.r.t Holes (Linear 'p')
-        # Notice the Bernoulli arguments are inverted compared to ElectronNewton
+        # 3. Base Transport Coefficients w.r.t Holes (Linear 'p')
         B_x, B_neg_x = B(dpsi_p_x), B(-dpsi_p_x)
         B_y, B_neg_y = B(dpsi_p_y), B(-dpsi_p_y)
         dFp_dp_main = np.zeros(N)
@@ -108,8 +128,45 @@ class HoleNewton:
         dFp_dp_top = np.zeros(N); dFp_dp_top[:-state.Nx] = -alpha_y_t * B_neg_y
         dFp_dp_bottom = np.zeros(N); dFp_dp_bottom[state.Nx:] = -alpha_y_b * B_y
 
-        # 4. Base Transport Derivatives w.r.t Potential ('phi')
-        # The chain rule derivation for holes yields positive additions for the dB components
+        # ========================================================
+        # 4. RHS Residual Calculation (F_p)
+        # ========================================================
+        F_p = (dFp_dp_main * state.p +
+               dFp_dp_right * np.roll(state.p, -1) +
+               dFp_dp_left * np.roll(state.p, 1) +
+               dFp_dp_top * np.roll(state.p, -state.Nx) +
+               dFp_dp_bottom * np.roll(state.p, state.Nx))
+
+        R, dR_dn, dR_dp = self.physics_engine.get_newton_recombination(
+            n=state.n, p=state.p, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p
+        )
+        F_p += self.q * R * state.semi_fvm_fraction
+
+        generation_b = self._compute_generation(state, dpsi_x, dpsi_y, horizontal_fix, VT)
+        F_p -= generation_b
+
+        s_idx = self.schottky_exchange_nodes
+        if s_idx.size:
+            active = state.schottky_vsurf_mask
+            exchange = self.q * state.schottky_s_p[active]
+            F_p[s_idx] += exchange * (state.p[s_idx] - state.schottky_p_bnd[active])
+
+        F_p[self.ox_idx] = 0.0
+        F_p[self.bnd_idx] = 0.0
+
+        if residual_only:
+            scale = (
+                np.abs(dFp_dp_main) * np.abs(state.p)
+                + self.q * (np.abs(R) + np.abs(dR_dp) * np.abs(state.p)) * state.semi_fvm_fraction
+                + np.abs(generation_b)
+            )
+            if s_idx.size:
+                scale[s_idx] += exchange * (np.abs(state.p[s_idx]) + np.abs(state.schottky_p_bnd[active]))
+            scale[self.ox_idx] = 0.0
+            scale[self.bnd_idx] = 0.0
+            return F_p, scale
+
+        # 5. Transport Derivatives w.r.t Potential ('phi') & Mobility Slopes
         dFp_dpsi_right = np.zeros(N)
         dFp_dpsi_right[:-1] = (alpha_x_r / VT) * (dB(dpsi_p_x) * state.p[:-1] + dB(-dpsi_p_x) * state.p[1:])
 
@@ -123,77 +180,47 @@ class HoleNewton:
         dFp_dpsi_bottom[state.Nx:] = (alpha_y_b / VT) * (dB(-dpsi_p_y) * state.p[state.Nx:] + dB(dpsi_p_y) * state.p[:-state.Nx])
 
         if diffusivity_slopes is not None:
-            dD_x, dD_y = diffusivity_slopes
             start, end = self.nodes_R, self.nodes_L
             # Product rule for D times the Scharfetter-Gummel balance.
             balance_x = B_x[start] * state.p[start] - B_neg_x[start] * state.p[end]
             balance_y = B_y * state.p[:-state.Nx] - B_neg_y * state.p[state.Nx:]
-            flux_slope_x = self.q * dD_x[start] * balance_x / state.dx[start]
-            flux_slope_y = self.q * dD_y * balance_y / state.dy
+            coeff_x = self.q * balance_x / state.dx[start]
+            coeff_y = self.q * balance_y / state.dy
 
-            dFp_dpsi_right[start] += flux_slope_x / state.cv_x[start]
-            dFp_dpsi_left[end] += flux_slope_x / state.cv_x[end]
-            dFp_dpsi_top[:-state.Nx] += flux_slope_y / state.cv_y[:-state.Nx]
-            dFp_dpsi_bottom[state.Nx:] += flux_slope_y / state.cv_y[state.Nx:]
+            # Potential derivatives: dD/d(phi_end - phi_start)
+            flux_dphi_x = coeff_x * diffusivity_slopes.dD_dphi_x[start]
+            dFp_dpsi_right[start] += flux_dphi_x / state.cv_x[start]
+            dFp_dpsi_left[end] += flux_dphi_x / state.cv_x[end]
+
+            if diffusivity_slopes.dD_dphi_y is not None:
+                flux_dphi_y = coeff_y * diffusivity_slopes.dD_dphi_y
+                dFp_dpsi_top[:-state.Nx] += flux_dphi_y / state.cv_y[:-state.Nx]
+                dFp_dpsi_bottom[state.Nx:] += flux_dphi_y / state.cv_y[state.Nx:]
+
+            # Carrier-density derivatives: dD/dp_start and dD/dp_end (quasi-Fermi mobility)
+            if diffusivity_slopes.dD_dc_start_x is not None:
+                flux_dp_start_x = coeff_x * diffusivity_slopes.dD_dc_start_x[start]
+                flux_dp_end_x = coeff_x * diffusivity_slopes.dD_dc_end_x[start]
+                dFp_dp_main[start] += flux_dp_start_x / state.cv_x[start]
+                dFp_dp_right[start] += flux_dp_end_x / state.cv_x[start]
+                dFp_dp_main[end] -= flux_dp_end_x / state.cv_x[end]
+                dFp_dp_left[end] -= flux_dp_start_x / state.cv_x[end]
+
+            if diffusivity_slopes.dD_dc_start_y is not None:
+                flux_dp_start_y = coeff_y * diffusivity_slopes.dD_dc_start_y
+                flux_dp_end_y = coeff_y * diffusivity_slopes.dD_dc_end_y
+                dFp_dp_main[:-state.Nx] += flux_dp_start_y / state.cv_y[:-state.Nx]
+                dFp_dp_top[:-state.Nx] += flux_dp_end_y / state.cv_y[:-state.Nx]
+                dFp_dp_main[state.Nx:] -= flux_dp_end_y / state.cv_y[state.Nx:]
+                dFp_dp_bottom[state.Nx:] -= flux_dp_start_y / state.cv_y[state.Nx:]
 
         dFp_dpsi_main = -(dFp_dpsi_right + dFp_dpsi_left + dFp_dpsi_top + dFp_dpsi_bottom)
 
-        # 5. Residual Calculation (F_p)
-        F_p = (dFp_dp_main * state.p +
-               dFp_dp_right * np.roll(state.p, -1) +
-               dFp_dp_left * np.roll(state.p, 1) +
-               dFp_dp_top * np.roll(state.p, -state.Nx) +
-               dFp_dp_bottom * np.roll(state.p, state.Nx))
+        # 6. Source & Schottky Jacobian Terms
+        dFp_dp_main += self.q * dR_dp * state.semi_fvm_fraction
+        dFp_dn_main = self.q * dR_dn * state.semi_fvm_fraction
 
-        # 6. Recombination Injection
-        R, dR_dn, dR_dp = self.physics_engine.get_newton_recombination(
-            n=state.n, p=state.p, nie=state.nie, tau_n=state.tau_n, tau_p=state.tau_p
-        )
-        
-        F_p += self.q * R
-        dFp_dp_main += self.q * dR_dp
-        dFp_dn_main = self.q * dR_dn
-
-
-
-        # ========================================================
-        # 6. Generation Injection
-        # ========================================================
-
-        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
-        Jn_edge_x = current_dict['Jn_x']
-        Jn_edge_y = current_dict['Jn_y']
-        Jp_edge_x = current_dict['Jp_x']
-        Jp_edge_y = current_dict['Jp_y']
-
-        E_edge_x = -dpsi_x * VT / state.dx
-        E_edge_x[horizontal_fix] = 0.0
-        E_edge_y = -dpsi_y * VT / state.dy
-
-
-        generation_main_diag, generation_b = self.physics_engine.get_generation(
-            n = state.n, p = state.p, 
-            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
-            Jn_edge_x=Jn_edge_x, Jn_edge_y=Jn_edge_y,
-            Jp_edge_x=Jp_edge_x, Jp_edge_y=Jp_edge_y,
-            dx=state.dx, dy=state.dy,
-            contact_nodes=state.ohmic_nodes,
-        )
-
-        F_p -= generation_b
-
-        # # 6b. Schottky Thermionic-Emission Boundary Condition
-        # if len(getattr(state, 'schottky_nodes', ())) > 0:
-        #     # s_idx = state.schottky_nodes
-        #     s_idx = state.schottky_vsurf_true_nodes
-        #     F_p[s_idx] += self.q * state.schottky_s_p * (state.p[s_idx] - state.schottky_p_bnd)
-        #     dFp_dp_main[s_idx] += self.q * state.schottky_s_p
-
-        s_idx = self.schottky_exchange_nodes
         if s_idx.size:
-            active = state.schottky_vsurf_mask
-            exchange = self.q * state.schottky_s_p[active]
-            F_p[s_idx] += exchange * (state.p[s_idx] - state.schottky_p_bnd[active])
             dFp_dp_main[s_idx] += exchange
 
         # 7. Variable Strategy Transformation (Chain Rule)
@@ -228,8 +255,11 @@ class HoleNewton:
             dFp_dn_main *= (-state.n / VT)
 
         elif self.solving_variable == 'SLOTBOOM':
-            dn_du = state.nie * np.exp(state.phi / VT)
-            dp_dv = state.nie * np.exp(-state.phi / VT)
+            semi = state.non_oxide_idx
+            dn_du = np.zeros(N)
+            dp_dv = np.zeros(N)
+            dn_du[semi] = state.nie[semi] * np.exp(state.phi[semi] / VT)
+            dp_dv[semi] = state.nie[semi] * np.exp(-state.phi[semi] / VT)
             
             dFp_dp_main *= dp_dv
             dFp_dp_right    *= np.roll(dp_dv, -1)

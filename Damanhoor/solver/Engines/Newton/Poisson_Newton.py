@@ -72,8 +72,13 @@ class PoissonNewton:
     # =========================================================================
     # PHASE 2: EXECUTION ENGINE (Runs every Newton iteration)
     # =========================================================================
-    def compute_equation(self, state):
+    def compute_residual(self, state):
+        """Return the Poisson residual vector (C/cm^3) and per-node scale without Jacobian assembly."""
+        return self.compute_equation(state, residual_only=True)
+
+    def compute_equation(self, state, residual_only=False):
         N = state.N_unk
+        VT = constants.SimState.VT
 
         # ----------------------------------------------------
         # 1. Physics Calculations (Spatial Fluxes)
@@ -97,7 +102,7 @@ class PoissonNewton:
         dF_dpsi_main = -(dF_dpsi_right + dF_dpsi_left + dF_dpsi_top + dF_dpsi_bottom)
 
         # ----------------------------------------------------
-        # 2. Residual Vector (F_psi)
+        # 2. RHS Residual Calculation (F_psi)
         # ----------------------------------------------------
         F_div = (dF_dpsi_main * state.phi +
                  dF_dpsi_right * np.roll(state.phi, -1) +
@@ -106,16 +111,24 @@ class PoissonNewton:
                  dF_dpsi_bottom * np.roll(state.phi, state.Nx))
 
         # F_psi = Div(eps * grad(phi)) + q(p - n + C_net)
-        F_psi = F_div + self.q * ( (state.p - state.n) * state.semi_fvm_fraction + state.C_net)
+        F_psi = F_div + self.q * ((state.p - state.n) * state.semi_fvm_fraction + state.C_net)
+        F_psi[state.ohmic_nodes] = 0.0
+        F_psi[state.schottky_contact_nodes] = 0.0
 
-        # Base cross-derivatives (linear n, p)
+        if residual_only:
+            scale = (
+                np.abs(dF_dpsi_main) * np.maximum(np.abs(state.phi), VT)
+                + self.q * ((state.p + state.n) * state.semi_fvm_fraction + np.abs(state.C_net))
+            )
+            scale[state.ohmic_nodes] = 0.0
+            scale[state.schottky_contact_nodes] = 0.0
+            return F_psi, scale
+
+        # ----------------------------------------------------
+        # 3. Jacobian Cross-Derivatives & Chain Rules
+        # ----------------------------------------------------
         dF_dn_main = -self.q * np.ones(N) * state.semi_fvm_fraction
         dF_dp_main =  self.q * np.ones(N) * state.semi_fvm_fraction
-
-        # ----------------------------------------------------
-        # 3. Variable Strategy Chain Rules
-        # ----------------------------------------------------
-        VT = constants.SimState.VT
 
         # If 'n' or 'p' fundamentally rely on 'phi', inject the chain rule into the potential diagonal
         if self.solving_variable in ['QUASI_FERMI', 'SLOTBOOM']:
@@ -150,9 +163,5 @@ class PoissonNewton:
         # Execute masks natively in C-memory
         V_loc[self.mask_zero_out] = 0.0
         V_loc[self.mask_identity] = 1.0
-
-        # Boundary setup enforces delta_phi = 0
-        F_psi[state.ohmic_nodes] = 0.0
-        F_psi[state.schottky_contact_nodes] = 0.0
 
         return F_psi, V_loc

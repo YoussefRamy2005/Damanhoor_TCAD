@@ -59,7 +59,7 @@ class DeviceState:
         self.contact_node_NA = contact_doping.get('contact_node_NA', self.NA)
 
 
-        self.semi_fvm_fraction = payload['interface_fractions']
+        self.semi_fvm_fraction = np.asarray(payload['interface_fractions'], dtype=float)
 
         # Node Categorization (e.g., isolating the oxide)
         self.all_idx = np.arange(self.N_unk)
@@ -76,12 +76,19 @@ class DeviceState:
         # 3. Dynamic State Variables (Unknowns)
         # ==========================================
         self.phi = np.zeros(self.N_unk)
-        self.n = 1e-60 * np.ones(self.N_unk)
-        self.p = 1e-60 * np.ones(self.N_unk)
+        self.n = constants.CARRIER_FLOOR * np.ones(self.N_unk)
+        self.p = constants.CARRIER_FLOOR * np.ones(self.N_unk)
+        self.n[self.oxide_idx] = 0.0
+        self.p[self.oxide_idx] = 0.0
 
         # ==========================================
         # 4. Boundary Conditions
         # ==========================================
+        self.contact_voltages = {
+            name.upper(): float(contact.get('voltage', 0.0))
+            for name, contact in payload.get('contacts', {}).items()
+        }
+
         # Contact values are in the same order as the corresponding node IDs.
         self.ohmic_nodes = np.array([], dtype=int)
         self.ohmic_phi_bnd = np.array([], dtype=float)
@@ -127,7 +134,8 @@ class DeviceState:
             self.n   = np.copy(guess_data.n)
             self.p   = np.copy(guess_data.p)
 
-        # self.n[self.oxide_idx] = self.p[self.oxide_idx] = 1e60
+        self.n[self.oxide_idx] = 0.0
+        self.p[self.oxide_idx] = 0.0
         # nodes = self.schottky_nodes
         # for carriers, equilibrium in ((self.n, self.schottky_n_bnd), (self.p, self.schottky_p_bnd)):
         #     guess = carriers[nodes]

@@ -31,23 +31,24 @@ class GuessManager:
             return self.equilibrium_solver.solve_equilibrium(state)
 
         # History exists. Generate a guess via extrapolation.
+        oxide_idx = getattr(state, 'oxide_idx', None)
         extrapolated_guess = None
         if self.method == 'SECOND_ORDER':
             if len(self.history) == 3:
-                extrapolated_guess = second_order_predictor(self.history, target_voltage)
+                extrapolated_guess = second_order_predictor(self.history, target_voltage, oxide_idx=oxide_idx)
             elif len(self.history) == 2:
-                extrapolated_guess = first_order_predictor(self.history, target_voltage)
+                extrapolated_guess = first_order_predictor(self.history, target_voltage, oxide_idx=oxide_idx)
             else:
-                extrapolated_guess = zero_order_predictor(self.history)
+                extrapolated_guess = zero_order_predictor(self.history, oxide_idx=oxide_idx)
                 
         elif self.method == 'FIRST_ORDER':
             if len(self.history) >= 2:
-                extrapolated_guess = first_order_predictor(self.history, target_voltage)
+                extrapolated_guess = first_order_predictor(self.history, target_voltage, oxide_idx=oxide_idx)
             else:
-                extrapolated_guess = zero_order_predictor(self.history)
+                extrapolated_guess = zero_order_predictor(self.history, oxide_idx=oxide_idx)
                 
         else: # ZERO_ORDER
-            extrapolated_guess = zero_order_predictor(self.history)
+            extrapolated_guess = zero_order_predictor(self.history, oxide_idx=oxide_idx)
 
         # Inject the generated guess directly into the state object
         state.load_initial_guess(extrapolated_guess)

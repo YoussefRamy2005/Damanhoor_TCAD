@@ -1,8 +1,13 @@
+import warnings
 import numpy as np
 from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import MatrixRankWarning, spsolve
 from Physics import constants
-from solver.Mathematical_functions.Fermi_Dirac import normalized_fermi_dirac_integral
+from Physics.physical_models.carrier_statistics import (
+    EquilibriumCarrierModel,
+    evaluate_state_equilibrium_carriers,
+    prepare_equilibrium_carrier_model,
+)
 
 
 class ThermalEquilibrium:
@@ -11,160 +16,192 @@ class ThermalEquilibrium:
         self.q = constants.q
 
     def solve_equilibrium(self, state, max_iter=100, tol=1e-5):
-        """Solves the non-linear Poisson equation at zero bias."""
+        """Solve the non-linear Poisson equation at zero bias with fixed contact Dirichlet BCs."""
         VT = constants.SimState.VT
-        fermi_parameters = None
-        neutral_contacts = state.ohmic_nodes[:0]
-        if self.physics_engine is not None and self.physics_engine.config.carrier_statistics == "fermi":
-            fermi_parameters = self._fermi_parameters(state)
-            neutral_contacts = state.ohmic_nodes[state.semiconductor_mask[state.ohmic_nodes]]
-            contact_doping = state.contact_node_ND[neutral_contacts] - state.contact_node_NA[neutral_contacts]
+        carrier_model = prepare_equilibrium_carrier_model(state, self.physics_engine)
+        self._print_header(tol)
 
-        # --- SILVACO EQUILIBRIUM HEADER ---
-        print("\ninit            psi   psi ")
-        print("direct          x     rhs ")
-        tol_x_log = np.log10(tol) if tol > 0 else -5.0
-        print(f"   i    j  m {tol_x_log:6.2f}* -26.0*")
-        print("-" * 27)
+        snapshot = self._snapshot_state(state)
+        n, p, density_slope = self._carrier_terms(state, VT, carrier_model)
+        if not self._is_finite_carriers(n, p, density_slope):
+            print("Equilibrium failed: nonfinite initial carrier density.")
+            return False
 
-        n, p, density_slope = self._carrier_terms(state, VT, fermi_parameters)
+        operator = self._build_poisson_operator(state)
+        F_Matrix = operator[0]
+
         converged = False
         for iter_idx in range(1, max_iter + 1):
-            # ------------------------------------
-            # FVM Matrix Assembly 
-            # ------------------------------------
-            offdiag_x_r = state.eps_x / (state.dx * state.cv_x[:-1])
-            offdiag_x_l = state.eps_x / (state.dx * state.cv_x[1:])
-            offdiag_y_t = state.eps_y / (state.dy * state.cv_y[:-state.Nx])
-            offdiag_y_b = state.eps_y / (state.dy * state.cv_y[state.Nx:])
+            J_poisson = self._assemble_poisson_jacobian(state, operator, density_slope, VT)
+            F = self._compute_poisson_residual(state, F_Matrix, n, p)
+            J_poisson, rhs = self._apply_dirichlet(J_poisson, -F, state, 0.0)
 
-            horizontal_fix = np.arange(state.Nx - 1, state.N_unk - state.Nx, state.Nx)
-            offdiag_x_r[horizontal_fix] = 0
-            offdiag_x_l[horizontal_fix] = 0
+            dphi = self._solve_linear_step(J_poisson, rhs, VT)
+            if dphi is None:
+                break
 
-            eps_R = np.zeros(state.N_unk)
-            eps_L = np.zeros(state.N_unk)
-            eps_T = np.zeros(state.N_unk)
-            eps_B = np.zeros(state.N_unk)
-
-            eps_R[:-1] = offdiag_x_r       
-            eps_L[1:]  = offdiag_x_l       
-            eps_T[:-state.Nx] = offdiag_y_t 
-            eps_B[state.Nx:]  = offdiag_y_b
-
-            maindiag_F = -(eps_R + eps_L + eps_T + eps_B)
-            maindiag = maindiag_F - (self.q / VT) * density_slope * state.semi_fvm_fraction
-
-
-            I_idx = np.concatenate([np.arange(state.N_unk), np.arange(state.N_unk-1), np.arange(1, state.N_unk), np.arange(state.N_unk-state.Nx), np.arange(state.Nx, state.N_unk)])
-            J_idx = np.concatenate([np.arange(state.N_unk), np.arange(1, state.N_unk), np.arange(state.N_unk-1), np.arange(state.Nx, state.N_unk), np.arange(state.N_unk-state.Nx)])
-
-            V_val_J = np.concatenate([maindiag, offdiag_x_r, offdiag_x_l, offdiag_y_t, offdiag_y_b])
-            J_poisson = coo_matrix((V_val_J, (I_idx, J_idx)), shape=(state.N_unk, state.N_unk)).tocsr()
-            
-            V_val_F = np.concatenate([maindiag_F, offdiag_x_r, offdiag_x_l, offdiag_y_t, offdiag_y_b])
-            F_Matrix = coo_matrix((V_val_F, (I_idx, J_idx)), shape=(state.N_unk, state.N_unk)).tocsr()
-
-            # Right Hand Side
-            F_column = self.q * ( (p - n) * state.semi_fvm_fraction + state.C_net) 
-            F = F_Matrix.dot(state.phi) + F_column
-            
-            J_poisson, F = self._apply_dirichlet(J_poisson, -F, state, 0.0)
-            if neutral_contacts.size:
-                # Use charge neutrality for semiconductor ohmic nodes in Fermi equilibrium.
-                charge = contact_doping - (n[neutral_contacts] - p[neutral_contacts])
-                F[neutral_contacts] = VT * charge / density_slope[neutral_contacts]
-
-            # Step and update
-            dphi = spsolve(J_poisson, F)
-            maxStep = 10 * VT 
-            dphi = np.clip(dphi, -maxStep, maxStep)
-            max_dphi = np.max(np.abs(dphi))
-
-
-            # Update the state directly!
             state.phi += dphi
+            max_dphi = float(np.max(np.abs(dphi)))
 
-            n, p, density_slope = self._carrier_terms(state, VT, fermi_parameters)
+            n, p, density_slope = self._carrier_terms(state, VT, carrier_model)
+            if not self._is_finite_carriers(n, p, density_slope):
+                print("Equilibrium failed: nonfinite carrier density.")
+                break
 
-            F_column = self.q * ( (p - n) * state.semi_fvm_fraction + state.C_net) 
-            F = F_Matrix.dot(state.phi) + F_column
-
+            F = self._compute_poisson_residual(state, F_Matrix, n, p)
             F = self._apply_dirichlet_residual(F, state, 0.0)
-            if neutral_contacts.size:
-                charge = contact_doping - (n[neutral_contacts] - p[neutral_contacts])
-                F[neutral_contacts] = self.q * charge
+            if not np.isfinite(F).all():
+                print("Equilibrium failed: nonfinite residual.")
+                break
 
-            rhs_norm = np.max(np.abs(F))
-            # rhs_norm = 1e-30
-
-            # --- SILVACO ROW FORMATTING ---
-            log_x = np.log10(max_dphi) if max_dphi > 1e-30 else -30.0
-            if max_dphi < tol:
-                str_x = f"{log_x:5.1f}*"
-            else:
-                str_x = f"{log_x:6.3f}" if log_x > -10 else f"{log_x:6.2f}"
-
-            log_rhs = np.log10(rhs_norm) if rhs_norm > 1e-30 else -30.0
-            str_rhs = f"{log_rhs:5.1f}*" if rhs_norm < 1e-26 else f"{log_rhs:6.2f}"
-
-            print(f"   1 {iter_idx:4d}  G  {str_x:>6} {str_rhs:>6}")
-            
-    
+            rhs_norm = float(np.max(np.abs(F)))
+            self._print_iteration(iter_idx, max_dphi, rhs_norm, tol)
 
             if max_dphi < tol:
                 converged = True
                 break
-                
-        # Lock in Equilibrium Carriers to the state
-        state.n = n
-        state.p = p
-        return converged
 
-    def _fermi_parameters(self, state):
-        semiconductor = state.non_oxide_idx
-        nie = state.nie[semiconductor]
+        if not converged:
+            self._restore_state(state, snapshot)
+            return False
 
-        # Legacy payloads use the uniform material values from the physics engine.
-        Nc = self.physics_engine.Nc if state.Nc is None else state.Nc
-        Nv = self.physics_engine.Nv if state.Nv is None else state.Nv
-        Nc = np.broadcast_to(Nc, state.phi.shape)[semiconductor]
-        Nv = np.broadcast_to(Nv, state.phi.shape)[semiconductor]
-        if not all(np.all(np.isfinite(values) & (values > 0)) for values in (nie, Nc, Nv)):
-            raise ValueError("Fermi equilibrium requires positive, finite nie, Nc, and Nv on semiconductor nodes.")
+        self._commit_carriers(state, n, p)
+        return True
 
-        # Use the existing intrinsic-potential reference and symmetric bandgap narrowing.
-        # These offsets recover the existing nie * exp(±phi / VT) law in the dilute limit.
-        log_nie = np.log(nie)
-        return semiconductor, Nc, Nv, log_nie - np.log(Nc), log_nie - np.log(Nv)
+    # ------------------------------------------------------------------
+    # State Snapshot & Validation Helpers
+    # ------------------------------------------------------------------
 
     @staticmethod
-    def _carrier_terms(state, VT, fermi_parameters):
-        """Return n, p, and the derivative of n - p with respect to phi / VT."""
-        if fermi_parameters is None:
-            n = state.nie * np.exp(state.phi / VT)
-            p = state.nie * np.exp(-state.phi / VT)
-            return n, p, n + p
+    def _commit_carriers(state, n, p):
+        """Store converged carrier densities, flooring semiconductor nodes and keeping oxide at 0."""
+        semiconductor = state.non_oxide_idx
+        n_out = np.zeros_like(state.phi, dtype=float)
+        p_out = np.zeros_like(state.phi, dtype=float)
+        if semiconductor.size:
+            n_out[semiconductor] = np.maximum(n[semiconductor], constants.CARRIER_FLOOR)
+            p_out[semiconductor] = np.maximum(p[semiconductor], constants.CARRIER_FLOOR)
+        state.n = n_out
+        state.p = p_out
 
-        semiconductor, Nc, Nv, eta_n0, eta_p0 = fermi_parameters
-        reduced_potential = state.phi[semiconductor] / VT
-        eta_n = eta_n0 + reduced_potential
-        eta_p = eta_p0 - reduced_potential
-        n = np.zeros_like(state.phi)
-        p = np.zeros_like(state.phi)
-        density_slope = np.zeros_like(state.phi)
-        n[semiconductor] = Nc * normalized_fermi_dirac_integral(0.5, eta_n)
-        p[semiconductor] = Nv * normalized_fermi_dirac_integral(0.5, eta_p)
-        density_slope[semiconductor] = (
-            Nc * normalized_fermi_dirac_integral(-0.5, eta_n)
-            + Nv * normalized_fermi_dirac_integral(-0.5, eta_p)
+    @staticmethod
+    def _snapshot_state(state):
+        return np.copy(state.phi), np.copy(state.n), np.copy(state.p)
+
+    @staticmethod
+    def _restore_state(state, snapshot):
+        phi_init, n_init, p_init = snapshot
+        state.phi[:] = phi_init
+        state.n[:] = n_init
+        state.p[:] = p_init
+
+    @staticmethod
+    def _is_finite_carriers(n, p, density_slope):
+        return bool(
+            np.isfinite(n).all()
+            and np.isfinite(p).all()
+            and np.isfinite(density_slope).all()
         )
-        return n, p, density_slope
 
+    # ------------------------------------------------------------------
+    # FVM Poisson Matrix & Residual Assembly
+    # ------------------------------------------------------------------
 
+    @staticmethod
+    def _build_poisson_operator(state):
+        """Assemble the constant FVM Laplacian stencil and sparsity pattern."""
+        offdiag_x_r = state.eps_x / (state.dx * state.cv_x[:-1])
+        offdiag_x_l = state.eps_x / (state.dx * state.cv_x[1:])
+        offdiag_y_t = state.eps_y / (state.dy * state.cv_y[:-state.Nx])
+        offdiag_y_b = state.eps_y / (state.dy * state.cv_y[state.Nx:])
+
+        horizontal_fix = np.arange(state.Nx - 1, state.N_unk - state.Nx, state.Nx)
+        offdiag_x_r[horizontal_fix] = 0
+        offdiag_x_l[horizontal_fix] = 0
+
+        eps_R = np.zeros(state.N_unk)
+        eps_L = np.zeros(state.N_unk)
+        eps_T = np.zeros(state.N_unk)
+        eps_B = np.zeros(state.N_unk)
+
+        eps_R[:-1] = offdiag_x_r
+        eps_L[1:] = offdiag_x_l
+        eps_T[:-state.Nx] = offdiag_y_t
+        eps_B[state.Nx:] = offdiag_y_b
+
+        maindiag_F = -(eps_R + eps_L + eps_T + eps_B)
+
+        I_idx = np.concatenate([
+            np.arange(state.N_unk),
+            np.arange(state.N_unk - 1),
+            np.arange(1, state.N_unk),
+            np.arange(state.N_unk - state.Nx),
+            np.arange(state.Nx, state.N_unk),
+        ])
+        J_idx = np.concatenate([
+            np.arange(state.N_unk),
+            np.arange(1, state.N_unk),
+            np.arange(state.N_unk - 1),
+            np.arange(state.Nx, state.N_unk),
+            np.arange(state.N_unk - state.Nx),
+        ])
+
+        offdiags = (offdiag_x_r, offdiag_x_l, offdiag_y_t, offdiag_y_b)
+        V_val_F = np.concatenate([maindiag_F, *offdiags])
+        F_Matrix = coo_matrix((V_val_F, (I_idx, J_idx)), shape=(state.N_unk, state.N_unk)).tocsr()
+        return F_Matrix, maindiag_F, offdiags, I_idx, J_idx
+
+    def _assemble_poisson_jacobian(self, state, operator, density_slope, VT):
+        """Build the Poisson Newton Jacobian CSR matrix for the current carrier screening slope."""
+        _, maindiag_F, offdiags, I_idx, J_idx = operator
+        maindiag = maindiag_F - (self.q / VT) * density_slope * state.semi_fvm_fraction
+        V_val_J = np.concatenate([maindiag, *offdiags])
+        return coo_matrix((V_val_J, (I_idx, J_idx)), shape=(state.N_unk, state.N_unk)).tocsr()
+
+    def _compute_poisson_residual(self, state, F_Matrix, n, p):
+        """Evaluate the discrete Poisson residual vector F(phi)."""
+        F_column = self.q * ((p - n) * state.semi_fvm_fraction + state.C_net)
+        return F_Matrix.dot(state.phi) + F_column
+
+    @staticmethod
+    def _solve_linear_step(J_poisson, rhs, VT):
+        """Validate, solve, and damp one Newton linear step; return None on failure."""
+        if not (np.isfinite(J_poisson.data).all() and np.isfinite(rhs).all()):
+            print("Equilibrium failed: nonfinite linear system.")
+            return None
+
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", MatrixRankWarning)
+                dphi = spsolve(J_poisson, rhs)
+        except (RuntimeError, MatrixRankWarning) as e:
+            print(f"Equilibrium failed: Jacobian factorization error: {e}")
+            return None
+
+        if not np.isfinite(dphi).all():
+            print("Equilibrium failed: nonfinite linear solve.")
+            return None
+
+        max_step = 10.0 * VT
+        return np.clip(dphi, -max_step, max_step)
+
+    # ------------------------------------------------------------------
+    # Carrier Statistics & Dirichlet Boundary Conditions
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _carrier_terms(state, VT, carrier_model=None):
+        """Return n, p, and d(n - p) / d(phi / VT) via the carrier_statistics module."""
+        if carrier_model is None:
+            carrier_model = EquilibriumCarrierModel(
+                statistics="boltzmann",
+                semiconductor_idx=state.non_oxide_idx,
+                nie=np.asarray(state.nie[state.non_oxide_idx], dtype=float),
+            )
+        return evaluate_state_equilibrium_carriers(state, VT, carrier_model)
 
     def _apply_dirichlet(self, J, F, state, RHS=0.0):
-        """Applies Dirichlet boundary conditions for the Poisson matrix."""
+        """Apply Dirichlet boundary conditions to the Poisson Jacobian and RHS."""
         J_lil = J.tolil()
         for nodes in (state.ohmic_nodes, state.schottky_contact_nodes):
             for idx in nodes:
@@ -173,10 +210,33 @@ class ThermalEquilibrium:
             F[nodes] = RHS
         return J_lil.tocsr(), F
 
-
     def _apply_dirichlet_residual(self, F, state, RHS=0.0):
-        """Applies Dirichlet boundary conditions for the Residual Column."""
+        """Apply Dirichlet boundary conditions to the residual vector."""
         F[state.ohmic_nodes] = RHS
         F[state.schottky_contact_nodes] = RHS
-        return  F
+        return F
 
+    # ------------------------------------------------------------------
+    # Silvaco-Style Iteration Logging
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _print_header(tol):
+        print("\ninit            psi   psi ")
+        print("direct          x     rhs ")
+        tol_x_log = np.log10(tol) if tol > 0 else -5.0
+        print(f"   i    j  m {tol_x_log:6.2f}* -26.0*")
+        print("-" * 27)
+
+    @staticmethod
+    def _print_iteration(iter_idx, max_dphi, rhs_norm, tol):
+        log_x = np.log10(max_dphi) if max_dphi > 1e-30 else -30.0
+        if max_dphi < tol:
+            str_x = f"{log_x:5.1f}*"
+        else:
+            str_x = f"{log_x:6.3f}" if log_x > -10 else f"{log_x:6.2f}"
+
+        log_rhs = np.log10(rhs_norm) if rhs_norm > 1e-30 else -30.0
+        str_rhs = f"{log_rhs:5.1f}*" if rhs_norm < 1e-26 else f"{log_rhs:6.2f}"
+
+        print(f"   1 {iter_idx:4d}  G  {str_x:>6} {str_rhs:>6}")

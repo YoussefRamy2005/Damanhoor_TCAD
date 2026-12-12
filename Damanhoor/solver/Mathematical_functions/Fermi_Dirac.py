@@ -5,8 +5,33 @@ import numpy as np
 from solver.Mathematical_functions.Fermi_rational_func_coeff import (
     error_1e_neg_4_coefficients,
     error_1e_neg_8_coefficients,
-    error_1e_neg_12_coefficients
+    error_1e_neg_12_coefficients,
 )
+
+
+def _freeze_coefficient_table(raw_table):
+    return {
+        order_key: {
+            coeff_key: tuple(values)
+            for coeff_key, values in order_coeffs.items()
+            if coeff_key in ("a", "b", "c", "d")
+        }
+        for order_key, order_coeffs in raw_table.items()
+    }
+
+
+_COEFFICIENTS_BY_ACCURACY = {
+    1e-4: _freeze_coefficient_table(error_1e_neg_4_coefficients()),
+    1e-8: _freeze_coefficient_table(error_1e_neg_8_coefficients()),
+    1e-12: _freeze_coefficient_table(error_1e_neg_12_coefficients()),
+}
+
+_ORDER_KEYS = {
+    -0.5: "F_neg_half",
+    0.5: "F_half",
+    1.5: "F_three_halves",
+    2.5: "F_five_halves",
+}
 
 
 def Fermi_Dirac_integral(order, eta, accuracy=1e-4):
@@ -31,66 +56,42 @@ def Fermi_Dirac_integral(order, eta, accuracy=1e-4):
     float or ndarray
         Unnormalized Fermi-Dirac integral, with the shape of eta.
     """
-
-    # ---------------------------------------------------------
-    # Select accuracy
-    # ---------------------------------------------------------
-
-    if accuracy == 1e-4:
-        All_Orders_coeffs = error_1e_neg_4_coefficients()
-
-    elif accuracy == 1e-8:
-        All_Orders_coeffs = error_1e_neg_8_coefficients()
-
-    elif accuracy == 1e-12:
-        All_Orders_coeffs = error_1e_neg_12_coefficients()
-
-    else:
+    all_orders_coeffs = _COEFFICIENTS_BY_ACCURACY.get(accuracy)
+    if all_orders_coeffs is None:
         raise ValueError(
             "Accuracy must be one of 1e-4, 1e-8, or 1e-12."
         )
 
-    # ---------------------------------------------------------
-    # Select Fermi-Dirac order
-    # ---------------------------------------------------------
-
-    if order == 0.5:
-        Coeffs = All_Orders_coeffs["F_half"]
-
-    elif order == -0.5:
-        Coeffs = All_Orders_coeffs["F_neg_half"]
-
-    elif order == 1.5:
-        Coeffs = All_Orders_coeffs["F_three_halves"]
-
-    elif order == 2.5:
-        Coeffs = All_Orders_coeffs["F_five_halves"]
-
-    else:
+    order_key = _ORDER_KEYS.get(order)
+    if order_key is None:
         raise ValueError(
             "Order must be one of -1/2, 1/2, 3/2, or 5/2."
         )
+    coeffs = all_orders_coeffs[order_key]
 
-    eta = np.asarray(eta, dtype=float)
-    values = np.empty_like(eta)
-    low = eta < 2.0
+    eta_arr = np.asarray(eta, dtype=float)
+    values = np.empty_like(eta_arr)
+    low = eta_arr < 2.0
+    high = ~low
 
-    # Evaluate each approximation on its own domain.
-    x = np.exp(eta[low])
-    values[low] = x * rational_function(x, Coeffs["a"], Coeffs["b"])
+    # Evaluate each approximation only on its populated domain.
+    if np.any(low):
+        x_low = np.exp(eta_arr[low])
+        values[low] = x_low * rational_function(x_low, coeffs["a"], coeffs["b"])
 
-    high_eta = eta[~low]
-    x = (1.0 / high_eta) ** 2
-    values[~low] = high_eta ** (order + 1.0) * rational_function(
-        x, Coeffs["c"], Coeffs["d"]
-    )
+    if np.any(high):
+        high_eta = eta_arr[high]
+        x_high = (1.0 / high_eta) ** 2
+        values[high] = high_eta ** (order + 1.0) * rational_function(
+            x_high, coeffs["c"], coeffs["d"]
+        )
 
-    return values[()] if eta.ndim == 0 else values
+    return float(values[()]) if eta_arr.ndim == 0 else values
 
 
-def normalized_fermi_dirac_integral(order, eta):
+def normalized_fermi_dirac_integral(order, eta, accuracy=1e-12):
     """Return the normalized integral used with semiconductor densities of states."""
-    return Fermi_Dirac_integral(order, eta, accuracy=1e-12) / gamma(order + 1.0)
+    return Fermi_Dirac_integral(order, eta, accuracy=accuracy) / gamma(order + 1.0)
 
 
 def polynomial(coeffs, x):

@@ -28,7 +28,7 @@ if __name__ == "__main__":
     # Define what physics you want for this run
     Enabled_Models = PhysicsConfig(
         doping_dependent_mobility=True,
-        field_dependent_mobility=True,
+        field_dependent_mobility=False,
 
         # Recombination Models
         srh_recombination=True,
@@ -170,30 +170,30 @@ if __name__ == "__main__":
     voltages, currents = sweeper.extract_iv_data(Gate_bias, 'Drain')
     script_dir = os.path.dirname(os.path.abspath(__file__))
 
-    results_dir = os.path.join(script_dir, "Dr_Wael_results")
+    results_dir = os.path.join(script_dir, "Simulation_results/Recombination_Results")
     os.makedirs(results_dir, exist_ok=True)
 
-    csv_path = os.path.join(results_dir, "MOSFET_Vd5_fldmob_FULL_FVM.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_Vd5_fldmob_recom_tau_CORRECTED.csv")
     pd.DataFrame({'Gate Voltage': voltages, 'Drain Current': currents}).to_csv(csv_path, index=False)
 
-    final_state_gate_bias = Gate_bias[-1]['state_data']
-    sweep_results = Gate_bias
+    # final_state_gate_bias = Gate_bias[-1]['state_data']
+    # sweep_results = Gate_bias
 
-    # Calculate final spatial currents for heatmap plotting
-    pp = PostProcessor()
-    final_current_data = pp.calculate_currents(final_state_gate_bias)
+    # # Calculate final spatial currents for heatmap plotting
+    # pp = PostProcessor()
+    # final_current_data = pp.calculate_currents(final_state_gate_bias)
 
-    # Save the simulation data for future use
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    data_file = os.path.join(base_dir, "Dr_Wael/MOSFET_Vd5_fldmob_FULL_FVM.dat")
+    # # Save the simulation data for future use
+    # base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # data_file = os.path.join(base_dir, "Dr_Wael/MOSFET_Vd5_fldmob_FULL_FVM.dat")
 
-    save_simulation(
-        data_file,
-        mesher,
-        sweep_results,
-        voltages,
-        currents
-    )
+    # save_simulation(
+    #     data_file,
+    #     mesher,
+    #     sweep_results,
+    #     voltages,
+    #     currents
+    # )
 
 plt.ioff()
 plt.show()

@@ -27,11 +27,12 @@ class SchottkyContactTests(unittest.TestCase):
         mesh.add_y_region(start=0.0, end=1.0, h1=0.1, ratio=1.0)
         mesh.add_device_region("silicon", 0.0, 1.0, 0.0, 1.0)
         mesh.add_doping_region("n", 1e16, 0.0, 1.0, 0.0, 1.0)
-        mesh.add_contact("anode", *contact_bounds, type="schottky", barrier_height=0.7, **contact_options)
+        contact_options.setdefault("v_surf_config", True)
+        mesh.add_contact("anode", *contact_bounds, type="schottky", workfunction=4.87, **contact_options)
         mesh.add_contact("cathode", 1.0, 1.0, 0.0, 1.0)
         if with_oxide:
             mesh.add_device_region("oxide", 0.3, 0.7, 0.0, 0.2)
-            mesh.add_contact("gate", 0.3, 0.7, 0.0, 0.0, type="schottky")
+            mesh.add_contact("gate", 0.3, 0.7, 0.0, 0.0, type="schottky", v_surf_config=True)
 
         physics = PhysicsEngine(PhysicsConfig(
             field_dependent_mobility=False,
@@ -80,8 +81,8 @@ class SchottkyContactTests(unittest.TestCase):
         state.n.fill(123.0)
         state.p.fill(456.0)
         invalid_nodes = contacts["ANODE"]["nodes"][:3]
-        state.n[invalid_nodes] = [0.0, np.nan, np.inf]
-        state.p[invalid_nodes] = [0.0, np.inf, np.nan]
+        state.n[invalid_nodes] = [0.0, -1.0, -5.0]
+        state.p[invalid_nodes] = [-2.0, 0.0, -10.0]
         state.load_initial_guess({"psi": state.phi, "n": state.n, "p": state.p})
 
         voltages = {"ANODE": 0.1, "CATHODE": -0.2, "GATE": 0.3}
