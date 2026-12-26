@@ -50,7 +50,7 @@ class DCSweepInitialGuessOnlyTests(unittest.TestCase):
             with self.subTest(carrier_statistics=stats):
                 sweeper = self._build_pn_sweeper(carrier_statistics=stats)
 
-                with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+                with patch("solver.Device_Solver.SolverDirector") as mock_director:
                     with redirect_stdout(StringIO()):
                         results = sweeper.run_sweep(initial_guess_only=True)
 
@@ -65,7 +65,7 @@ class DCSweepInitialGuessOnlyTests(unittest.TestCase):
     def test_initial_guess_only_with_sweep_arguments_ignores_bias_loop(self):
         sweeper = self._build_pn_sweeper(carrier_statistics="fermi")
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
                     contact_name="Anode",

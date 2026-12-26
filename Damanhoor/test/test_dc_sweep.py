@@ -68,7 +68,7 @@ class DCSweepRobustnessTests(unittest.TestCase):
         sweeper.adapter.contacts["ANODE"]["voltage"] = 0.3
 
         with patch.object(ThermalEquilibrium, "solve_equilibrium", return_value=False) as mock_eq, \
-                patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+                patch("solver.Device_Solver.SolverDirector") as mock_director:
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
                     contact_name="Anode",
@@ -90,10 +90,10 @@ class DCSweepRobustnessTests(unittest.TestCase):
         attempted = []
 
         def fake_solve(state):
-            attempted.append(sweeper.adapter.contacts["ANODE"]["voltage"])
+            attempted.append(state.contact_voltages["ANODE"])
             return True
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = fake_solve
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
@@ -125,12 +125,12 @@ class DCSweepRobustnessTests(unittest.TestCase):
         attempted = []
 
         def fake_solve(state):
-            v = sweeper.adapter.contacts["ANODE"]["voltage"]
+            v = state.contact_voltages["ANODE"]
             attempted.append(v)
             # Fail the initial jump to 0.6 V, then succeed once cut back toward 0.2 V.
             return len(attempted) == 1
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = fake_solve
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
@@ -163,10 +163,10 @@ class DCSweepRobustnessTests(unittest.TestCase):
         attempted = []
 
         def fake_solve(state):
-            attempted.append(sweeper.adapter.contacts["ANODE"]["voltage"])
+            attempted.append(state.contact_voltages["ANODE"])
             return True
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = fake_solve
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
@@ -194,10 +194,10 @@ class DCSweepRobustnessTests(unittest.TestCase):
         attempted = []
 
         def fake_solve(state):
-            attempted.append(sweeper.adapter.contacts["ANODE"]["voltage"])
+            attempted.append(state.contact_voltages["ANODE"])
             return True
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = fake_solve
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
@@ -226,11 +226,11 @@ class DCSweepRobustnessTests(unittest.TestCase):
         attempted = []
 
         def fake_solve(state):
-            v = sweeper.adapter.contacts["ANODE"]["voltage"]
+            v = state.contact_voltages["ANODE"]
             attempted.append(v)
             return len(attempted) == 1
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = fake_solve
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
@@ -252,12 +252,12 @@ class DCSweepRobustnessTests(unittest.TestCase):
         attempted = []
 
         def fake_solve(state):
-            v = sweeper.adapter.contacts["ANODE"]["voltage"]
+            v = state.contact_voltages["ANODE"]
             attempted.append(v)
             # Hard non-convergence barrier above 0.6 V.
             return v > 0.6
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = fake_solve
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
@@ -285,14 +285,14 @@ class DCSweepRobustnessTests(unittest.TestCase):
         attempted = []
 
         def fake_solve(state):
-            v = sweeper.adapter.contacts["ANODE"]["voltage"]
+            v = state.contact_voltages["ANODE"]
             attempted.append(v)
             if v in (0.5, 1.0) and v not in failed_once:
                 failed_once.add(v)
                 return True
             return False
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = fake_solve
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
@@ -314,9 +314,9 @@ class DCSweepRobustnessTests(unittest.TestCase):
         sweeper.adapter.contacts["ANODE"]["voltage"] = 0.1
 
         def fail_at_1v(state):
-            return sweeper.adapter.contacts["ANODE"]["voltage"] >= 0.9
+            return state.contact_voltages["ANODE"] >= 0.9
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = fail_at_1v
             with redirect_stdout(StringIO()):
                 results = sweeper.run_sweep(
@@ -331,11 +331,11 @@ class DCSweepRobustnessTests(unittest.TestCase):
         self.assertAlmostEqual(sweeper.adapter.contacts["ANODE"]["voltage"], 0.5)
 
         def boom_at_1v(state):
-            if sweeper.adapter.contacts["ANODE"]["voltage"] >= 0.9:
+            if state.contact_voltages["ANODE"] >= 0.9:
                 raise RuntimeError("solver exploded")
             return False
 
-        with patch("DC_Suite.DC_Sweep.SolverDirector") as mock_director:
+        with patch("solver.Device_Solver.SolverDirector") as mock_director:
             mock_director.return_value.solve.side_effect = boom_at_1v
             with redirect_stdout(StringIO()):
                 with self.assertRaises(RuntimeError):

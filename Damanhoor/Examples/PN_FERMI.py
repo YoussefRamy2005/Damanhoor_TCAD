@@ -52,7 +52,7 @@ if __name__ == "__main__":
         bgn_KLAASSEN = True,
         bgn_SLOOTBOOM = False,
 
-        carrier_statistics="fermi"  # or "fermi"
+        carrier_statistics="boltzmann"  # or "fermi"
     )
 
     physics_engine = PhysicsEngine(Enabled_Models)
@@ -170,7 +170,7 @@ if __name__ == "__main__":
     # Go up one directory level from Examples folder to reach project root.
 
     # 2. Build the complete path to the simulation data file.
-    data_file = os.path.join(base_dir, "FERMI_TESTS/PN_FERMI_22_ON_organization.dat")
+    data_file = os.path.join(base_dir, "FERMI_TESTS/PN_FERMI_22_OFF_organization.dat")
 
     # 3. Pass the complete file path to the save function.
     save_simulation(

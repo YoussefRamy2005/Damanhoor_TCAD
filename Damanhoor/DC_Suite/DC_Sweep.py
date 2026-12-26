@@ -1,16 +1,23 @@
 import numpy as np
 from Physics import constants
-from solver.Device_State import DeviceState
-from solver.Boundaries.Boundary_Manager import BoundaryManager
+from solver.Device_Solver import DeviceSolver
 from solver.Initial_Guess.Guess_Manager import GuessManager
-from solver.Engines.Solver_Director import SolverDirector
 from solver.Post_Processor import PostProcessor
 
 class DCSweep:
-    def __init__(self, adapter, solving_method, physics_engine):
+    def __init__(self, adapter, solving_method, physics_engine, device_solver=None):
         self.adapter = adapter
         self.solving_method = solving_method.upper()
         self.physics_engine = physics_engine
+        self.device_solver = (
+            device_solver
+            if device_solver is not None
+            else DeviceSolver(
+                adapter=self.adapter,
+                physics_engine=self.physics_engine,
+                solving_method=self.solving_method,
+            )
+        )
         
     def run_sweep(self, contact_name=None, v_start=0.0, v_stop=0.0, num_steps=0, 
                   max_steps=100, cutback_config=True, cutback_ratio=2, 
@@ -24,32 +31,7 @@ class DCSweep:
         guess_manager = GuessManager(guess_strategy, self.physics_engine)
         sweep_results = []
 
-        if initial_guess_only:
-            print(f"\n{'='*40}")
-            print(" Solving Initial Guess (Thermal Equilibrium Only) ")
-            print(f"{'='*40}")
-
-            current_payload = self.adapter.get_solver_payload()
-            current_state = DeviceState(current_payload)
-            current_state.contact_voltages = {
-                name: 0.0 for name in current_state.contact_voltages
-            }
-            boundary_manager = BoundaryManager(current_payload, self.physics_engine)
-            boundary_manager.initialize_device_boundaries(current_state)
-
-            converged = guess_manager.prepare_initial_state(current_state, 0.0)
-            if converged:
-                print("Initial guess converged. Storing state and exiting.")
-                sweep_results.append({
-                    'voltage'    : 0.0,
-                    'state_data' : current_state
-                })
-            else:
-                print("Initial guess failed to converge. Exiting without storing state.")
-
-            return sweep_results
-
-        if contact_name is None:
+        if contact_name is None and not initial_guess_only:
             raise ValueError("Error: 'contact_name' is required unless initial_guess_only=True.")
         if num_steps < 0:
             raise ValueError(f"Error: 'num_steps' must be >= 0, got {num_steps}.")
@@ -58,12 +40,14 @@ class DCSweep:
                 f"Error: 'cutback_ratio' must be > 1 when cutback_config is True, got {cutback_ratio}."
             )
 
-        contact_name = contact_name.upper()
-        if contact_name not in self.adapter.contacts:
-            raise ValueError(f"Error: Contact '{contact_name}' not found!")
+        if contact_name is not None:
+            contact_name = contact_name.upper()
+            if contact_name not in self.adapter.contacts:
+                raise ValueError(f"Error: Contact '{contact_name}' not found!")
+            initial_contact_voltage = self.adapter.contacts[contact_name]['voltage']
+        else:
+            initial_contact_voltage = 0.0
 
-        initial_contact_voltage = self.adapter.contacts[contact_name]['voltage']
-        last_valid_voltage = initial_contact_voltage
         if ext_initial_guess is not None:
             guess_voltages = getattr(ext_initial_guess, 'contact_voltages', None)
             if isinstance(guess_voltages, dict) and contact_name in guess_voltages:
@@ -73,14 +57,13 @@ class DCSweep:
         else:
             initial_v_prev = 0.0
 
-        solver_director = SolverDirector(self.solving_method, self.physics_engine, solving_variable, self.adapter)
-
         voltages = list(np.linspace(v_start, v_stop, num_steps + 1))
         is_intermediate = [False] * len(voltages)
         idx = 0
         consecutive_cutbacks = 0
         
-        print(f"Starting DC Sweep on '{contact_name}' from {v_start}V to {v_stop}V ({num_steps} steps)")
+        if contact_name is not None:
+            print(f"Starting DC Sweep on '{contact_name}' from {v_start}V to {v_stop}V ({num_steps} steps)")
         
         try:
             while idx < len(voltages):
@@ -90,46 +73,36 @@ class DCSweep:
                 
                 current_voltage = voltages[idx]
 
-                print(f"\n{'='*40}")
-                print(f" Step: {contact_name} = {current_voltage:.4f} V ")
-                for c in self.adapter.contacts.values():
-                    if c['voltage'] != 0.0:
-                        print(f"  Contact '{c['name']}': Voltage = {c['voltage']:.4f} V")
-                print(f"{'='*40}")
+                if contact_name is not None:
+                    print(f"\n{'='*40}")
+                    print(f" Step: {contact_name} = {current_voltage:.4f} V ")
+                    for c in self.adapter.contacts.values():
+                        if c['voltage'] != 0.0:
+                            print(f"  Contact '{c['name']}': Voltage = {c['voltage']:.4f} V")
+                    print(f"{'='*40}")
                 
-                # 2. Update the contact voltage in the adapter
-                self.adapter.contacts[contact_name]['voltage'] = current_voltage
-
-                current_payload = self.adapter.get_solver_payload()
-                
-                # 3. Instantiate the Local State & Boundary Manager for this specific step
-                current_state = DeviceState(current_payload)
-                boundary_manager = BoundaryManager(current_payload, self.physics_engine)
-                
-                # 4. The Physics & Execution Pipeline
-                boundary_manager.initialize_device_boundaries(current_state)
-
-                # external initial guess 
-                if ext_initial_guess is not None and idx == 0:
-                    current_state.load_initial_guess(ext_initial_guess)
-                else:
-                    guess_converged = guess_manager.prepare_initial_state(current_state, current_voltage)
-                    if not guess_converged:
-                        self.adapter.contacts[contact_name]['voltage'] = last_valid_voltage
-                        print(
-                            f"Initial guess failed to converge at {current_voltage:.4f} V. "
-                            "Aborting sweep."
-                        )
-                        break
-
-                boundary_manager.apply_bias(current_state)
-                
-                # 5. Execute Pure Math (Stateless)
-                has_failed = solver_director.solve(current_state)
+                # 2. Route the single operating-point solve through DeviceSolver
+                use_ext_guess = (ext_initial_guess is not None and idx == 0)
+                step_contacts = {contact_name: current_voltage} if contact_name is not None else None
+                result = self.device_solver.solve(
+                    contact_voltages=step_contacts,
+                    initial_guess=ext_initial_guess if use_ext_guess else None,
+                    guess_manager=None if use_ext_guess else guess_manager,
+                    target_voltage=current_voltage,
+                    solving_method=self.solving_method,
+                    solving_variable=solving_variable,
+                    initial_guess_only=initial_guess_only,
+                )
 
                 # --- 1. Check for Failure (Cutback Logic) ---
-                if has_failed:
-                    self.adapter.contacts[contact_name]['voltage'] = last_valid_voltage
+                if result.has_failed:
+                    if result.stop_sweep or result.reason == 'initial_guess_failed':
+                        if result.reason == 'initial_guess_failed':
+                            print(
+                                f"Initial guess failed to converge at {current_voltage:.4f} V. "
+                                "Aborting sweep."
+                            )
+                        break
                     if not cutback_config:
                         print(f"Non-convergence at {current_voltage:.4f} V. Stopping sweep.")
                         break
@@ -159,10 +132,19 @@ class DCSweep:
                         break
 
                 # --- 2. Success Path ---
-                last_valid_voltage = current_voltage
+                current_state = result.state
+                if result.stop_sweep:
+                    sweep_results.append({
+                        'voltage'    : 0.0,
+                        'state_data' : current_state
+                    })
+                    break
+
+                if contact_name is not None:
+                    self.adapter.contacts[contact_name]['voltage'] = current_voltage
                 if not is_intermediate[idx]:
                     consecutive_cutbacks = 0
-                
+
                 # Save the results using the local state object
                 sweep_results.append({
                     'voltage'    : current_voltage,
@@ -178,7 +160,8 @@ class DCSweep:
 
                 idx += 1
         except BaseException:
-            self.adapter.contacts[contact_name]['voltage'] = initial_contact_voltage
+            if contact_name is not None:
+                self.adapter.contacts[contact_name]['voltage'] = initial_contact_voltage
             raise
                         
         return sweep_results

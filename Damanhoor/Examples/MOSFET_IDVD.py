@@ -29,7 +29,7 @@ if __name__ == "__main__":
         doping_dependent_mobility =  True,
         field_dependent_mobility =False,
         field_dependent_mobility_quasi=False,
-        field_dependent_mobility_zak= True,
+        field_dependent_mobility_zak= False,
 
         # Field-Mobility Newton Linearization Controls (apply to all field-mobility models)
         linearize_field_mobility = True,
@@ -69,32 +69,32 @@ if __name__ == "__main__":
     # =========================================================
     # 1. Spatial Grid
     # =========================================================
-    # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
-    # mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
+    mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
+    mesher.add_x_region(start=0.0, end=5.0, h1=0.01, ratio=1.0)
     
-    # # Negative Y region for the Oxide, positive Y for Silicon
-    # mesher.add_y_region(start=-0.01, end=0.0, h1=0.001, ratio=1.0) # Ultra-fine oxide mesh
-    # mesher.add_y_region(start=0.0, end=1.5, h1=0.01, ratio=1.3)    # Substrate
+    # Negative Y region for the Oxide, positive Y for Silicon
+    mesher.add_y_region(start=-0.01, end=0.0, h1=0.001, ratio=1.0) # Ultra-fine oxide mesh
+    mesher.add_y_region(start=0.0, end=1.5, h1=0.01, ratio=1.3)    # Substrate
     # # mesher.add_y_region(start=0.0, end=1.5, h1=0.005, ratio=1.0, method='erfc', center=0, h_max=0.5, encroach=3.0)
     # 1. Source region: Pulls the mesh towards the junction at x = 1.0
-    mesher.add_x_region(start=0.0, end=1.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
+    # mesher.add_x_region(start=0.0, end=1.0, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
     
-    # 2. Channel (Left Half): Pulls the mesh towards the junction at x = 1.0
-    mesher.add_x_region(start=1.0, end=2.5, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
+    # # 2. Channel (Left Half): Pulls the mesh towards the junction at x = 1.0
+    # mesher.add_x_region(start=1.0, end=2.5, h1=0.005, method='erfc', center=1.0, h_max=0.1, encroach=2.0)
     
-    # 3. Channel (Right Half): Pulls the mesh towards the junction at x = 4.0
-    mesher.add_x_region(start=2.5, end=4.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
+    # # 3. Channel (Right Half): Pulls the mesh towards the junction at x = 4.0
+    # mesher.add_x_region(start=2.5, end=4.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
     
-    # 4. Drain region: Pulls the mesh towards the junction at x = 4.0
-    mesher.add_x_region(start=4.0, end=5.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
+    # # 4. Drain region: Pulls the mesh towards the junction at x = 4.0
+    # mesher.add_x_region(start=4.0, end=5.0, h1=0.005, method='erfc', center=4.0, h_max=0.1, encroach=2.0)
     
-    # --- Y-Axis Meshing ---
-    # Negative Y region for the Oxide (Ultra-fine uniform mesh is usually sufficient here)
-    mesher.add_y_region(start=-0.05, end=0.0, h1=0.001, ratio=1.0) 
+    # # --- Y-Axis Meshing ---
+    # # Negative Y region for the Oxide (Ultra-fine uniform mesh is usually sufficient here)
+    # mesher.add_y_region(start=-0.05, end=0.0, h1=0.001, ratio=1.0) 
     
-    # Silicon Substrate: Dense at the Oxide-Silicon interface (center=0.0)
-    # h1 is extremely small (0.001) to resolve the quantum/inversion layer, relaxing to h_max=0.2 in deep bulk.
-    mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
+    # # Silicon Substrate: Dense at the Oxide-Silicon interface (center=0.0)
+    # # h1 is extremely small (0.001) to resolve the quantum/inversion layer, relaxing to h_max=0.2 in deep bulk.
+    # mesher.add_y_region(start=0.0, end=1.5, h1=0.001, method='erfc', center=0.0, h_max=0.2, encroach=3.0)
 
     # =========================================================
     # 2. Add Material Regions
@@ -120,7 +120,7 @@ if __name__ == "__main__":
     # 4. Add Contacts (4-Terminal Device)
     # =========================================================
     mesher.add_contact("Source", x_min=0.0, x_max=1.0, y_min=0.0, y_max=0.0, type='ohmic')
-    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='ohmic')  # Schottky contact with a barrier height of 0.7 eV
+    mesher.add_contact("Drain", x_min=4.0, x_max=5.0, y_min=0.0, y_max=0.0, type='schottky',workfunction=4.7228, v_surf_config = False)  # Schottky contact with a barrier height of 0.7 eV
     mesher.add_contact("Gate", x_min=1.0, x_max=4.0, y_min=-0.05, y_max=-0.05, type='ohmic')
     mesher.add_contact("Bulk", x_min=0.0, x_max=5.0, y_min=1.5, y_max=1.5, type='ohmic')
 
@@ -214,13 +214,13 @@ if __name__ == "__main__":
     index = -1
     V_last = 0
     final_state_gate_bias = []
-    for VG in [8]:
+    for VG in [2]:
         index += 1
         Gate_bias = sweeper.run_sweep(
             contact_name="gate",
             v_start=V_last,    # Accumulation regime for P-type substrate.
             v_stop=VG,      # Strong inversion regime.
-            num_steps=2,     # Increase the number of steps for smoother convergence.
+            num_steps=20,     # Increase the number of steps for smoother convergence.
             max_steps = 201,
             cutback_config = False,
             cutback_ratio = 2, 
@@ -240,7 +240,7 @@ if __name__ == "__main__":
     index = 0
 
     # sweeper.solving_method = 'gummel'o  # Switch to Gummel for the drain sweep
-    for VG in [8]:
+    for VG in [2]:
 
         sweeper.adapter.contacts['GATE']['voltage'] = VG
 
@@ -295,11 +295,11 @@ if __name__ == "__main__":
 
     # 3. Combine all sweeps into one CSV
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    results_dir = os.path.join(script_dir, "Simulation_results/Basetest/Field Mobility")
+    results_dir = os.path.join(script_dir, "Simulation_results/Basetest/Schottky")
     os.makedirs(results_dir, exist_ok=True)
 
     combined_df = pd.concat(all_iv_dfs, ignore_index=True)
-    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_VG2_ZAK_FIELD_MOBILITY.csv")
+    csv_path = os.path.join(results_dir, "MOSFET_basetest_ID_VDS_NOVSURF.csv")
     combined_df.to_csv(csv_path, index=False)
 
 

@@ -36,7 +36,7 @@ def run_post_processing():
 
     data_file = os.path.join(
         base_dir,
-        "FERMI_TESTS/PN_FERMI_22_ON_organization.dat"
+        "Dr_Wael/MOSFET_Vd5_gaussian.dat"
     )
 
 
@@ -140,7 +140,7 @@ def run_post_processing():
     plot_iv_curve(
         voltages,
         currents,
-        title='PN_FERMI_ON.dat',
+        title='PN_FERMI_OFF.dat',
         log_scale=False
     )
 
