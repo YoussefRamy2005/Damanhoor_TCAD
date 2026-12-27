@@ -46,10 +46,10 @@ class CurrentDensityEngine:
     # ==================================================================
     def calculate_edge_currents(self, state, phi=None, n=None, p=None):
         """
-        Returns a dict of 1D nodal current-density vectors (each length N_unk):
+        Returns a dict of staggered edge current-density vectors:
 
-            Jn_x, Jn_y   – electron current densities in x / y
-            Jp_x, Jp_y   – hole     current densities in x / y
+            Jn_x, Jn_y       – electron current densities in x / y
+            Jp_x, Jp_y       – hole     current densities in x / y
             J_tot_x, J_tot_y – total current densities in x / y
 
         Optional phi, n, p override state arrays so solvers can evaluate edge

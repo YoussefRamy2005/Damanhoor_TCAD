@@ -72,6 +72,11 @@ class DeviceState:
         self.oxide_idx = np.flatnonzero(~self.semiconductor_mask)
         self.non_oxide_idx = np.flatnonzero(self.semiconductor_mask)
 
+        # Element semiconductor mask & per-edge semiconductor FVM fractions
+        self.elem_semi = np.asarray(payload['physics']['elem_semi'], dtype=bool)
+        self.edge_semi_frac_x = np.asarray(payload['physics']['edge_semi_frac_x'], dtype=float)
+        self.edge_semi_frac_y = np.asarray(payload['physics']['edge_semi_frac_y'], dtype=float)
+
         # ==========================================
         # 3. Dynamic State Variables (Unknowns)
         # ==========================================

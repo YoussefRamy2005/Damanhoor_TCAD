@@ -48,6 +48,7 @@ class ContinuityEngine:
         E_edge_x[horizontal_fix] = 0.0
         E_edge_y = -psi_y * VT / state.dy
 
+        contact_nodes = np.concatenate([state.ohmic_nodes, state.schottky_vsurf_false_nodes])
         return self.physics_engine.get_generation(
             n=n_old,
             p=p_old,
@@ -59,7 +60,12 @@ class ContinuityEngine:
             Jp_edge_y=current_dict['Jp_y'],
             dx=state.dx,
             dy=state.dy,
-            contact_nodes=state.ohmic_nodes,
+            contact_nodes=contact_nodes,
+            elem_semi=state.elem_semi,
+            edge_semi_frac_x=state.edge_semi_frac_x,
+            edge_semi_frac_y=state.edge_semi_frac_y,
+            Nx=state.Nx,
+            Ny=state.Ny,
         )
 
     @staticmethod
@@ -125,11 +131,12 @@ class ContinuityEngine:
         main_diag_n += self.q * recombination_main_diag * state.semi_fvm_fraction
         b_n += self.q * recombination_b * state.semi_fvm_fraction
 
-        generation_main_diag, generation_b = self._compute_generation(
-            state, phi_new, n_old, p_old, psi_x, psi_y, horizontal_fix, VT
-        )
-        main_diag_n += generation_main_diag
-        b_n += generation_b
+        if self.physics_engine.config.linear_impact_ionization:
+            generation_main_diag, generation_b = self._compute_generation(
+                state, phi_new, n_old, p_old, psi_x, psi_y, horizontal_fix, VT
+            )
+            main_diag_n += generation_main_diag
+            b_n += generation_b
 
         # 5. Schottky Thermionic-Emission Boundary Condition
         s_idx = state.schottky_vsurf_true_nodes
@@ -205,11 +212,12 @@ class ContinuityEngine:
         main_diag_p += self.q * recombination_main_diag * state.semi_fvm_fraction
         b_p += self.q * recombination_b * state.semi_fvm_fraction
 
-        generation_main_diag, generation_b = self._compute_generation(
-            state, phi_new, n_old, p_old, psi_x, psi_y, horizontal_fix, VT
-        )
-        main_diag_p += generation_main_diag
-        b_p += generation_b
+        if self.physics_engine.config.linear_impact_ionization:
+            generation_main_diag, generation_b = self._compute_generation(
+                state, phi_new, n_old, p_old, psi_x, psi_y, horizontal_fix, VT
+            )
+            main_diag_p += generation_main_diag
+            b_p += generation_b
 
         # 5. Schottky Thermionic-Emission Boundary Condition
         s_idx = state.schottky_vsurf_true_nodes

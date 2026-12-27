@@ -98,6 +98,26 @@ class GummelSolverTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(n_new)))
         self.assertTrue(np.all(np.isfinite(p_new)))
 
+    def test_continuity_injects_impact_generation_into_rhs(self):
+        adapter_off, physics_off, state_off, boundaries_off = self._build_pn_diode(linear_impact_ionization=False)
+        adapter_on, physics_on, state_on, boundaries_on = self._build_pn_diode(linear_impact_ionization=True)
+        for st, bnd, phys in ((state_off, boundaries_off, physics_off), (state_on, boundaries_on, physics_on)):
+            with redirect_stdout(StringIO()):
+                from solver.Initial_Guess.Thermal_Equilibrium import ThermalEquilibrium
+
+                ThermalEquilibrium(phys).solve_equilibrium(st)
+            bnd.apply_bias(st)
+
+        # Apply a steep ramp across the junction so impact ionization is active
+        phi_trial = state_on.phi + np.linspace(0.0, 12.0, state_on.N_unk)
+        n_off = ContinuityEngine(physics_off).solve_electrons(state_off, phi_trial, state_off.n, state_off.p)
+        p_off = ContinuityEngine(physics_off).solve_holes(state_off, phi_trial, state_off.n, state_off.p)
+        n_on = ContinuityEngine(physics_on).solve_electrons(state_on, phi_trial, state_on.n, state_on.p)
+        p_on = ContinuityEngine(physics_on).solve_holes(state_on, phi_trial, state_on.n, state_on.p)
+
+        self.assertGreater(np.max(np.abs(n_on - n_off)), 0.0)
+        self.assertGreater(np.max(np.abs(p_on - p_off)), 0.0)
+
     def test_poisson_gummel_step_returns_total_outer_phi_change(self):
         adapter, physics, state, boundaries = self._build_pn_diode(linear_impact_ionization=False)
         with redirect_stdout(StringIO()):

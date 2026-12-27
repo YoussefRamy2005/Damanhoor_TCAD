@@ -1,7 +1,6 @@
 import numpy as np
 from solver.Mathematical_functions.Bernoulli import Bernoulli as B, dBernoulli as dB
 from Physics import constants
-from solver.Current_Density_Engine import CurrentDensityEngine
 
 
 class ElectronNewton:
@@ -12,7 +11,6 @@ class ElectronNewton:
     def __init__(self, physics_engine, solving_variable, state):
         self.physics_engine = physics_engine
         self.solving_variable = solving_variable.upper()
-        self.Current_Density_Engine = CurrentDensityEngine()
         self.q = constants.q
 
         # Electron Continuity sits on row 3i + 1
@@ -93,36 +91,27 @@ class ElectronNewton:
             'dR_dpsi': 0.0,
         }
 
-    def _compute_generation(self, state, dpsi_x, dpsi_y, VT):
+    def _compute_generation(self, state, electron_slopes=None, hole_slopes=None):
         """Return generation residual and Jacobian derivatives."""
-        current_dict = self.Current_Density_Engine.calculate_edge_currents(state)
-        E_edge_x = -dpsi_x * VT / state.dx
-        E_edge_x[self.horizontal_fix] = 0.0
-        E_edge_y = -dpsi_y * VT / state.dy
-
-        _, generation_b = self.physics_engine.get_generation(
-            n=state.n, p=state.p,
-            E_edge_x=E_edge_x, E_edge_y=E_edge_y,
-            Jn_edge_x=current_dict['Jn_x'], Jn_edge_y=current_dict['Jn_y'],
-            Jp_edge_x=current_dict['Jp_x'], Jp_edge_y=current_dict['Jp_y'],
-            dx=state.dx, dy=state.dy,
-            contact_nodes=state.ohmic_nodes,
+        gen = self.physics_engine.get_newton_generation(
+            state,
+            electron_slopes=electron_slopes,
+            hole_slopes=hole_slopes,
         )
+        if gen is not None:
+            return gen
         return {
-            'G':              generation_b,
-            # Potential derivatives: dG_i / d(phi) at center and 4 neighbors (from E_i, J_n, J_p)
+            'G':              0.0,
             'dG_dpsi_main':   0.0,
             'dG_dpsi_right':  0.0,
             'dG_dpsi_left':   0.0,
             'dG_dpsi_top':    0.0,
             'dG_dpsi_bottom': 0.0,
-            # Electron derivatives: dG_i / d(n) at center and 4 neighbors (from alpha_n * |J_n|)
             'dG_dn_main':     0.0,
             'dG_dn_right':    0.0,
             'dG_dn_left':     0.0,
             'dG_dn_top':      0.0,
             'dG_dn_bottom':   0.0,
-            # Hole derivatives: dG_i / d(p) at center and 4 neighbors (from alpha_p * |J_p|)
             'dG_dp_main':     0.0,
             'dG_dp_right':    0.0,
             'dG_dp_left':     0.0,
@@ -201,7 +190,7 @@ class ElectronNewton:
         """Return the electron continuity residual (A/cm^3) and per-node scale."""
         return self.compute_equation(state, residual_only=True)
 
-    def compute_equation(self, state, diffusivity_slopes=None, residual_only=False):
+    def compute_equation(self, state, diffusivity_slopes=None, hole_diffusivity_slopes=None, residual_only=False):
         N = state.N_unk
         VT = constants.SimState.VT
 
@@ -254,7 +243,7 @@ class ElectronNewton:
 
         # Recombination & Generation source contributions (F_n += R - G)
         rec = self._compute_recombination(state)
-        gen = self._compute_generation(state, dpsi_x, dpsi_y, VT)
+        gen = self._compute_generation(state, diffusivity_slopes, hole_diffusivity_slopes)
         F_n += rec['R'] - gen['G']
 
         # Schottky thermionic-emission boundary contribution
